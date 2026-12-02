@@ -1,0 +1,4 @@
+/tmp
+/.wecom-credentials
+/.tokenhub-credentials
+__pycache__/

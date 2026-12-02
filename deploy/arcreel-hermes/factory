@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+root=/srv/arcreel-hermes/factory
+exec /usr/bin/python3 "$root/scripts/factory.py" \
+    --state /srv/arcreel-hermes/home/.factory-state/factory.db \
+    --standard "$root/production/standard.json" \
+    --env-file "$root/.env" "$@"

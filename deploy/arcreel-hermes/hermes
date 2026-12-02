@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+root=/srv/arcreel-hermes
+release="$root/native/v0.23.5"
+export HERMES_HOME="$release/data"
+export HERMES_MANAGED=DramaFlow
+export HERMES_WRITE_SAFE_ROOT="$root/workspace"
+
+cd "$root/workspace"
+exec "$release/source/.hermes/bin/hermes" "$@"

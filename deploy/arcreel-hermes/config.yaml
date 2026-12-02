@@ -1,0 +1,38 @@
+model:
+  provider: tencent-tokenhub
+  default: hy4-flash
+  base_url: https://tokenhub.tencentmaas.com/v1
+
+timezone: Asia/Shanghai
+
+display:
+  language: zh
+  busy_input_mode: steer
+  busy_steer_ack_enabled: false
+  platforms:
+    wecom:
+      interim_assistant_messages: true
+
+gateway:
+  message_timestamps:
+    enabled: true
+
+delegation:
+  gateway_mode: background
+
+auxiliary:
+  vision:
+    provider: tencent-tokenhub
+    model: hy4-flash
+
+terminal:
+  backend: local
+  cwd: /srv/arcreel-hermes/workspace
+
+mcp_servers:
+  arcreel:
+    url: https://arc.lunwen.pro/mcp
+    headers:
+      Authorization: 'Bearer ${ARCREEL_API_KEY}'
+    timeout: 600
+    connect_timeout: 30

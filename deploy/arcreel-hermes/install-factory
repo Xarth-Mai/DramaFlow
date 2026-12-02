@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+
+source_dir=${1:?pass the DramaFlow checkout or an extracted release bundle}
+owner=arcreel-hermes
+hermes=/srv/arcreel-hermes
+root=$hermes/factory
+state=$hermes/home/.factory-state
+
+id "$owner" >/dev/null
+test -d "$hermes/data/skills"
+install -d -m 0755 "$root" "$root/bin" "$root/scripts" "$root/production"
+install -d -m 0700 -o "$owner" -g "$owner" "$state"
+
+if [[ ! -s "$root/.env" ]]; then
+    umask 077
+    credentials=$(mktemp "$root/.env.XXXXXX")
+    trap 'rm -f "$credentials"' EXIT
+    awk '
+        BEGIN { print "ARCREEL_MCP_URL=http://127.0.0.1:1241/mcp" }
+        /^ARCREEL_API_KEY=.+/ && !key++ { print }
+        END { if (!key) exit 1 }
+    ' "$hermes/data/.env" > "$credentials"
+    chown "$owner:$owner" "$credentials"
+    mv -T "$credentials" "$root/.env"
+    trap - EXIT
+fi
+
+install -m 0755 "$source_dir/deploy/arcreel-hermes/factory" "$root/bin/factory"
+for name in arcreel_client factory factory_quality; do
+    install -m 0644 "$source_dir/scripts/$name.py" "$root/scripts/$name.py"
+done
+install -m 0644 "$source_dir/production/standard.json" "$root/production/standard.json"
+install -m 0644 "$source_dir/production/storyboard.py" "$root/production/storyboard.py"
+install -m 0644 "$source_dir/production/standards.py" "$root/production/standards.py"
+install -m 0644 "$source_dir/production/README.md" "$root/production/README.md"
+
+install -m 0644 "$source_dir/deploy/arcreel-hermes/arcreel-factory.service" /etc/systemd/system/arcreel-factory.service
+systemd-analyze verify /etc/systemd/system/arcreel-factory.service
+runuser -u "$owner" -- "$root/bin/factory" status >/dev/null
+systemctl daemon-reload
+systemctl enable --now arcreel-factory.service

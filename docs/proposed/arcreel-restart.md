@@ -3,6 +3,8 @@
 Status: proposed
 Decision: open
 
+原生基线之后的研发归档与能力恢复按单独路线推进。[历史能力恢复路线](arcreel-capability-recovery.md)
+
 ## 目标与基线
 
 在 DramaFlow 顶层的 `ArcReel/` 放置独立 Git 检出，顶层运维和技术 Spec 继续由 DramaFlow 管理。以 `v0.39.0`（`01fe7fac5f88ce763e18ea6ebbc31cfb1335d2c8`）为首个验收基线，`Xarth-Mai/ArcReel` 为 `origin`，官方仓库为 `upstream`。以干净检出为起点，单独记录原生部署、ChatGPT 订阅 Text Provider 及无 Agent 实测发现的必要修正。[官方发布](https://github.com/ArcReel/ArcReel/releases/tag/v0.39.0) [GitHub Fork](https://github.com/Xarth-Mai/ArcReel)

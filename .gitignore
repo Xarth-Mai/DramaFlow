@@ -3,3 +3,5 @@
 /.wecom-credentials
 /.tokenhub-credentials
 __pycache__/
+
+/research/archive/

@@ -27,6 +27,8 @@ ArcReel 专属 `arcreel-hermes.service` 停止运行并取消开机自启，保�
 
 用专用系统账号运行一个 systemd 服务。独立管理 Fork 检出、受限配置和 `ARCREEL_DATA_DIR`，SQLite 使用新数据根下的默认位置。按锁文件执行 `uv sync --locked --no-dev`，在 `frontend/` 用项目声明的 Node.js 和 pnpm 执行 `pnpm install --frozen-lockfile` 与 `pnpm build`。后端由 `uv run --no-sync uvicorn server.app:app` 在回环地址运行，并按上游方式挂载 `frontend/dist`，经现有反代提供 HTTPS 和 SSE。仅改后端时更新源码并重启服务；前端构建输入变化才重新构建；对应依赖清单、锁文件或运行时变化才同步依赖。保留上游认证、原生队列和数据布局。[官方开发指南](https://docs.arc-reel.com/dev/contributing/) [部署与运维](https://docs.arc-reel.com/ops/deployment/) [FastAPI 入口](https://github.com/ArcReel/ArcReel/blob/v0.39.0/server/app.py)
 
+正式发布从明确的 fork 提交以 `git archive` 在空目录解包。切换服务之前，用 `python deploy/arcreel/verify-release-source.py <候选源码目录> --commit <完整提交>` 核对全部跟踪路径，再用同一提交构建前端并更新健康检查的提交标记。热修需要进入候选提交。正式数据、供应商配置和原有回滚目录保持独立，切换后复查 `/health`、素材访问和现有任务恢复。[源码核验脚本](../../deploy/arcreel/verify-release-source.py)
+
 上游源码在启动时无条件检查 Agent 沙箱并初始化 Assistant Service，然后启动独立的 GenerationWorker。Linux 基线先按上游要求安装 `bwrap` 与 `socat`，以服务账号验证沙箱可以启动。分集、剧本和提示词各有工作台 HTTP 入口并提交原生任务，源码阅读只能确认入口存在。空 Agent 配置下逐阶段运行，定位实际阻断时才修正所需的启动或调用条件，维持 Agent 启用时的沙箱和行为。[启动与队列](https://github.com/ArcReel/ArcReel/blob/v0.39.0/server/app.py#L374) [分集](https://github.com/ArcReel/ArcReel/blob/v0.39.0/server/routers/episode_planning.py#L116) [剧本](https://github.com/ArcReel/ArcReel/blob/v0.39.0/server/routers/script_plan.py#L72) [视觉提示词](https://github.com/ArcReel/ArcReel/blob/v0.39.0/server/routers/prompt_authoring.py#L84)
 
 ## ChatGPT 订阅 Text Provider

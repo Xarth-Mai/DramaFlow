@@ -1,0 +1,16 @@
+[Unit]
+Description=ArcReel production (Podman)
+Wants=network-online.target
+After=network-online.target
+Conflicts=arcreel-native.service
+
+[Service]
+EnvironmentFile=/etc/arcreel-native/runtime.env
+EnvironmentFile=/etc/arcreel-native/podman-release.env
+ExecStart=/usr/bin/podman run --rm --replace --name arcreel-production --network host --user 985:978 --security-opt seccomp=unconfined --env AUTH_ENABLED --env AUTH_TOKEN_SECRET --env AUTH_USERNAME --env AUTH_PASSWORD --env ARCREEL_CHATGPT_SOCKS_PROXY --env ARCREEL_BUILD_COMMIT --env ARCREEL_DATA_DIR=/var/lib/arcreel-native --env HOME=/var/lib/arcreel-native --env ARCREEL_CLAUDE_CLI_PATH=/usr/local/bin/claude --volume /var/lib/arcreel-native:/var/lib/arcreel-native --volume /srv/arcreel-native/cli/claude:/usr/local/bin/claude:ro --health-cmd "curl -fsS http://127.0.0.1:1241/health" --stop-timeout 110 ${ARCREEL_IMAGE} uvicorn server.app:app --host 127.0.0.1 --port 1241 --timeout-graceful-shutdown 100
+ExecStop=-/usr/bin/podman stop --ignore --time 110 arcreel-production
+Restart=on-failure
+TimeoutStopSec=130
+
+[Install]
+WantedBy=multi-user.target

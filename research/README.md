@@ -17,6 +17,7 @@
 | S10 参考生视频工作台 | [工作台参考.jpg](archive/client-u84-20261204/originals/工作台参考.jpg) | 截图展示文案、人物场景物品、视频描述词和视频产物四列，逐段重启段内时间轴。界面显示 Seedance 2.5 配置及空视频预览，证据范围限于工作台与规划方式 |
 | S11 甲方前三步 | [分镜.docx](archive/client-u84-20261204/originals/分镜.docx) [固定资产与音色](archive/client-u84-20261204/originals/第一步固定资产与音色.jpg) [故事板格式](archive/client-u84-20261204/originals/故事板格式参考.jpg) | 按最新要求先分镜，再汇总全剧资产清单并出图，最后按镜序制作故事板。照片为六镜排布示例 |
 | S12 第四步提示词参考 | [H3 V3 Narrative Continuity](archive/client-u84-20261204/originals/The_Real_Queen_of_the_Sea_EP01_H3_V3_NARRATIVE_CONTINUITY.docx) | 7 个独立 Clip、7 份附件表、42 个镜头和 24 条标记发声。用于参考提示词的组织、连续性和原文核对 |
+| S13 最新三份甲方制作规范 | [落地记录](arcreel-client-production-standards-20261207.md) | 归档经 SHA-256 核验，含真实出图和请求重放证据 |
 
 | 实验 | 原始报告及交付映射 |
 | --- | --- |

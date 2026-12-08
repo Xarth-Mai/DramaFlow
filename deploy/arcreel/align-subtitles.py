@@ -5,11 +5,10 @@ import argparse
 import hashlib
 import json
 import os
-import subprocess
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-import numpy as np
+import av
 from faster_whisper import WhisperModel
 
 
@@ -17,27 +16,26 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project_dir", type=Path)
     parser.add_argument("media", type=Path)
-    parser.add_argument("--model", default="small")
-    parser.add_argument("--language", default="zh")
+    parser.add_argument("--model", default=os.environ.get("ARCREEL_SUBTITLE_MODEL", "small"))
+    parser.add_argument("--language")
     args = parser.parse_args()
     if not args.project_dir.is_dir():
         parser.error("project_dir must already exist")
     with args.media.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    model = WhisperModel(args.model, device="cpu", compute_type="int8", cpu_threads=4, local_files_only=True)
-    decoded = subprocess.run(
-        ["ffmpeg", "-v", "error", "-nostdin", "-i", str(args.media), "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
-        check=True,
-        capture_output=True,
-    )
-    segments, _ = model.transcribe(
-        np.frombuffer(decoded.stdout, dtype=np.float32).copy(),
-        language=args.language,
-        vad_filter=True,
-        word_timestamps=True,
-        condition_on_previous_text=False,
-    )
+    with av.open(str(args.media)) as container:
+        has_audio = bool(container.streams.audio)
     words = []
+    segments = ()
+    if has_audio:
+        model = WhisperModel(args.model, device="cpu", compute_type="int8", cpu_threads=4, local_files_only=True)
+        segments, _ = model.transcribe(
+            str(args.media),
+            language=args.language,
+            vad_filter=True,
+            word_timestamps=True,
+            condition_on_previous_text=False,
+        )
     for segment in segments:
         for word in segment.words or []:
             start, end = round(word.start * 1_000_000), round(word.end * 1_000_000)

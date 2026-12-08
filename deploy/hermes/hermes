@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+root=/srv/arcreel-hermes
+release="$root/native/v1.0.0"
+export HOME="$root/home"
+export HERMES_HOME="$root/data"
+export HERMES_INSTALL_STATE_DIR="$root/data/install-state"
+cd "$root/workspace"
+exec "$release/venv/bin/hermes" "$@"

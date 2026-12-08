@@ -1,0 +1,21 @@
+model:
+  provider: tencent-tokenhub
+  default: hy4-flash
+
+compression:
+  threshold_tokens: 128000
+
+plugins:
+  enabled: [wecom]
+
+platform_toolsets:
+  wecom: [no_mcp]
+
+platforms:
+  wecom:
+    enabled: true
+    extra:
+      dm_policy: disabled
+      group_policy: allowlist
+      group_allow_from:
+        - "__WECOM_HOME_CHANNEL__"

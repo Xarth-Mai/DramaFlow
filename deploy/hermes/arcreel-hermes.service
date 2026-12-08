@@ -1,0 +1,24 @@
+[Unit]
+Description=DramaFlow Hermes WeCom notification gateway
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=arcreel-hermes
+Group=arcreel-hermes
+WorkingDirectory=/srv/arcreel-hermes/workspace
+ExecStart=/srv/arcreel-hermes/bin/hermes gateway run
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectProc=invisible
+ProtectSystem=strict
+ReadWritePaths=/srv/arcreel-hermes/data /srv/arcreel-hermes/home /srv/arcreel-hermes/workspace
+InaccessiblePaths=-/srv/arcreel -/srv/arcreel-native -/var/lib/arcreel-native -/etc/arcreel-native -/srv/papersite -/srv/nianyu
+
+[Install]
+WantedBy=multi-user.target

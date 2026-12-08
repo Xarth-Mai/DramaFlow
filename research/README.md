@@ -19,6 +19,7 @@
 | S12 第四步提示词参考 | [H3 V3 Narrative Continuity](archive/client-u84-20261204/originals/The_Real_Queen_of_the_Sea_EP01_H3_V3_NARRATIVE_CONTINUITY.docx) | 7 个独立 Clip、7 份附件表、42 个镜头和 24 条标记发声。用于参考提示词的组织、连续性和原文核对 |
 | S13 最新三份甲方制作规范 | [落地记录](arcreel-client-production-standards-20261207.md) | 归档经 SHA-256 核验，含真实出图和请求重放证据 |
 | S14 岗位规范及声音专项 | [落地记录](arcreel-voice-and-production-roles.md) | 原件、角色绑定、实音时间与八个专业岗位的原生入口 |
+| S15 剧本编剧分析与 AI 视频步骤 | [落地与回放](arcreel-production-methods-20261209.md) | 原件校验、甲方工作稿取舍、现有专业能力映射与第六、七集离线对照 |
 
 | 实验 | 原始报告及交付映射 |
 | --- | --- |

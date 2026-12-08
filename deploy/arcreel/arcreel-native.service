@@ -11,6 +11,7 @@ EnvironmentFile=/etc/arcreel-native/runtime.env
 StateDirectory=arcreel-native
 StateDirectoryMode=0700
 Environment=ARCREEL_DATA_DIR=/var/lib/arcreel-native
+Environment=CLAUDE_CODE_AUTO_COMPACT_WINDOW=256000
 ExecStart=/srv/arcreel-native/source/.venv/bin/uvicorn server.app:app --host 127.0.0.1 --port 1242
 Restart=on-failure
 TimeoutStopSec=120

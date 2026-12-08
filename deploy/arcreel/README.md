@@ -6,6 +6,8 @@ papersite 的 ArcReel 使用 Podman 镜像，运行数据保存在宿主机的 /
 
 原 arcreel-native.service 和其源码目录保留供回滚。回滚先停止容器，根据实际迁移版本核对数据兼容性；若必须恢复发布前数据快照，先保全切换后新增内容。只有一个实例可以写生产数据。发布后核验健康提交号、原生工作流、MCP 和 Agent 运行时
 
+生产 Agent 通过 `CLAUDE_CODE_AUTO_COMPACT_WINDOW=256000` 设置 Claude Code 自动压缩窗口。此值随 systemd 服务传入容器和 Claude Code 进程
+
 ## SparkCine 模型限制与计价
 
 以下为 2026-12-08 在生产设置页对应的原生模型 API 上核对的配置和人民币账本单价。迁移时在各模型的「供应商设置」输入附件能力覆盖，在「模型信息」维护单价。保留原有端点、启用状态及倍率

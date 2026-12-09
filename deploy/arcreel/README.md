@@ -6,6 +6,15 @@ papersite 的 ArcReel 使用 Podman 镜像，运行数据保存在宿主机的 /
 
 原 arcreel-native.service 和其源码目录保留供回滚。回滚先停止容器，根据实际迁移版本核对数据兼容性；若必须恢复发布前数据快照，先保全切换后新增内容。只有一个实例可以写生产数据。发布后核验健康提交号、原生工作流、MCP 和 Agent 运行时
 
+## 上线通知
+
+每次 ArcReel 更新完成线上部署并通过发布后核验后，由发布执行人通过 DramaFlow Hermes 向对应的企微群发送一条 Markdown 更新日志
+
+- 标题用 `# 🚀 ArcReel 更新日志 · YYYY.MM.DD`，下一段用 `**版本周期：起始日期 → 截止日期**`
+- 按实际改动用带 emoji 的二级标题分组，每项改动写成一条项目符号。用「🟢 当前生产进展」记录已核实的上线和验收结果，末尾可用一段 🐾 小结
+- 在 `ssh papersite` 上使用 DramaFlow 的 `arcreel-hermes.service` 对应的机器人 `Drama`。通过 `runuser -u arcreel-hermes -- /srv/arcreel-hermes/bin/hermes send --list wecom` 核对企微目标，并在 `/srv/arcreel-hermes/data/channel_directory.json` 确认其为群聊
+- 使用 `runuser -u arcreel-hermes -- /srv/arcreel-hermes/bin/hermes send --json --to "wecom:$chat_id" --file - < changelog.md` 发送，核对回执中的 `success: true` 和 `message_id`
+
 生产 Agent 通过 `CLAUDE_CODE_AUTO_COMPACT_WINDOW=256000` 设置 Claude Code 自动压缩窗口。此值随 systemd 服务传入容器和 Claude Code 进程
 
 ## SparkCine 模型限制与计价

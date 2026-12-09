@@ -1,6 +1,7 @@
 # ArcReel 研发资料
 
 研发基线为 ArcReel v0.39.0（01fe7fac5f88ce763e18ea6ebbc31cfb1335d2c8）。[能力清单](capabilities.md) [验收用例](acceptance.md) [恢复路线](../docs/proposed/arcreel-capability-recovery.md) [H3 Prism 单次多镜头实测](h3-prism-multishot-20261204.md) [详细提示词与分镜模板](h3-prism-production-prompts.md)
+[MiniMax H3 官方资料、运镜与 Context-IR 对照](arcreel-h3-context-ir-20261209.md)
 
 | 来源 | 本地归档位置（相对于 research/archive/） | 核验边界 |
 | --- | --- | --- |

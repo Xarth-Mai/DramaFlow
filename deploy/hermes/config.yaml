@@ -5,6 +5,20 @@ model:
 compression:
   threshold_tokens: 128000
 
+timezone: Asia/Shanghai
+
+gateway:
+  message_timestamps:
+    enabled: true
+
+display:
+  language: zh
+  interim_assistant_messages: true
+  tool_progress: false
+
+streaming:
+  enabled: false
+
 plugins:
   enabled: [wecom]
 
@@ -15,7 +29,9 @@ platforms:
   wecom:
     enabled: true
     extra:
-      dm_policy: disabled
+      dm_policy: allowlist
       group_policy: allowlist
       group_allow_from:
+        - "__WECOM_HOME_CHANNEL__"
+      group_allowed_chats:
         - "__WECOM_HOME_CHANNEL__"

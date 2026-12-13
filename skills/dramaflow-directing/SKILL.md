@@ -1,6 +1,6 @@
 ---
 name: dramaflow-directing
-description: Mandatory DramaFlow short-drama directing standards covering episode directing context, continuous protagonist voice-over cadence, dynamic vocal layering, English prompt authoring, asset sheet specs, lasting character costume derivatives, and rolling production. Load before episode planning, script writing, script patching, asset sheet review, or multi-episode progression.
+description: Mandatory DramaFlow short-drama directing standards covering episode directing context, motivated protagonist voice-over cadence, dynamic vocal layering, English prompt authoring, asset sheet specs, lasting character costume derivatives, and rolling production. Load before episode planning, script writing, script patching, asset sheet review, or multi-episode progression.
 ---
 
 # DramaFlow Short-Drama Directing & Rolling Production Standard
@@ -15,7 +15,7 @@ This skill is **mandatory** for all DramaFlow short-drama projects. It defines d
   - **Space and axis**: anchor every angle to approved set geography, entrances, landmarks, and practical lights; keep camera axis and screen direction consistent.
   - **Character continuity**: track on-screen/off-screen presence, posture, wardrobe, prop custody, and emotional arc; inherit exact closing states across batches and episodes.
   - **Source quotation fidelity**: preserve locked source quotations verbatim in source order with explicit speakers, listeners, and sound-source labels (on-screen dialogue, native inner monologue, off-screen speech, flashback voice, protagonist voice-over).
-  - **Continuous protagonist voice-over & dynamic vocal layering**: maintain dense vocal momentum with minimal unmotivated dead air. Bridge non-dialogue beats, transitions, world-building turns, and reveals with concise first-person protagonist `[Character voice-over] @[Protagonist]{exact words}` using the protagonist's bound voice (never unattributed generic narration). When protagonist voice-over overlaps with live or off-screen speech (such as knocking and shouting outside a closed door), explicitly direct three-state vocal layering: (1) crisp close-mic foreground protagonist voice-over overpowering muffled, lowered background speech; (2) dip or pause voice-over to cut into crisp foreground live dialogue; (3) cut straight back to foreground protagonist voice-over aligned with the next visual reveal or cutaway.
+  - **Vocal perspective**: preserve required speech. Where adaptation permits, use concise first-person [Character voice-over] @[Protagonist]{exact words} for information, private stakes or a transition the image cannot carry. Leave room for listening, suspense and payoff. Direct foreground handoffs in English with the bound voice
   - **English prompt standard**: write all shot bodies, camera, blocking, action, performance, continuity, and soundscape instructions in clear English; keep spoken dialogue, protagonist voice-over, registered asset names, and story-required visible text verbatim in the source language.
 - Detailed camera, spatial blocking, coverage, and motion rules: [references/camera-and-space.md](references/camera-and-space.md).
 - Performance triggers, micro-expressions, stillness, physical handoffs, vocal layering, and effects causality: [references/performance-sound-and-effects.md](references/performance-sound-and-effects.md).
@@ -34,3 +34,8 @@ This skill is **mandatory** for all DramaFlow short-drama projects. It defines d
   - **Parallel cross-episode preparation**: while the current episode waits on rendering or review, advance independent script writing, asset sheets, and voice samples for the next episode.
   - **Reuse first**: strictly reuse approved assets, storyboards, and video versions; perform targeted local repairs only for concrete defects to control retries and spend.
   - **Respect authorization boundaries**: progress automatically within user-authorized scope without pausing for routine creative choices, and never bypass cost estimates or risk approvals.
+
+## Decisions shared across batches
+
+- At breakdown, a reveal or a dependent seam, consult [story and continuity](references/story-and-continuity.md). Carry the changed fact, its proof and the resulting state into the affected shot
+- When establishing a look, changing story time or reviewing sheets, consult [visual development and lighting](references/visual-development-and-lighting.md). Inherit approved choices elsewhere

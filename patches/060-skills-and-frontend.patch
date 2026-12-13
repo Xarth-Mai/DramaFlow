@@ -34,7 +34,7 @@ index aef07a5e8..0852db267 100644
  - 用 `mcp__arcreel__get_episode_script` 传入 `script` 纯文件名（如 `episode_1.json`），取得当前内容、条目 ID 与 `revision`。
  - 调用 `mcp__arcreel__patch_episode_script`，传入同一 `script`、刚读取的 `base_revision` 与 `operations`。用 `insert` 增写，用 `update` 的点号路径局部修改。保留用户未要求更改的正文、引用与手写提示词。
  - 操作失败时按 `problems` 定位并修正。版本冲突时重读正式稿，核对并发改动后重新组织操作。提交后按回执报告修改范围与需重新生成的条目。
-+- **Mandatory for drama scripting**: load [dramaflow-directing](../dramaflow-directing/SKILL.md) before writing or patching to enforce episode directing context, continuous protagonist voice-over with dynamic vocal layering, English visual/soundscape prompts (verbatim source-language speech/names), and lasting wardrobe `derivative` assets.
++- **Mandatory for drama scripting**: load [dramaflow-directing](../dramaflow-directing/SKILL.md) before writing or patching to enforce episode directing context, motivated protagonist voice-over with dynamic vocal layering, English visual/soundscape prompts (verbatim source-language speech/names), and lasting wardrobe `derivative` assets.
 diff --git a/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md b/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md
 index 3b333e1ab..abb1753b5 100644
 --- a/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md
@@ -71,7 +71,7 @@ index 2cc87db88..18bf63b9b 100644
  
  - Session cwd 已绑定当前项目根。调用 `mcp__arcreel__*` 隐式作用于当前项目（不传 `project`）；生成类长任务提交后立即返回 `generation_batch` 批次句柄，完成后服务端自动唤醒当前会话交付终态结果（期间可用 `mcp__arcreel__get_generation_batch` 查进度或 `mcp__arcreel__cancel_generation_batch` 取消排队项）。
  - 推进流程、查进度或点名操作时按 `.agents/skills/` 中对应 skill 执行（端到端入口为 `video-workflow`），用 `mcp__arcreel__get_project_content` 查项目与集 ID，用 `mcp__arcreel__get_episode_script` 读正式脚本；跨集全项目资产图状态查 `mcp__arcreel__get_asset_sheet_status`。
-+- **Mandatory short-drama capabilities (non-optional)**: load and enforce `.agents/skills/` skills at each stage—`dramaflow-directing` (continuous protagonist voice-over cadence, dynamic vocal layering, English prompts), `dramaflow-h3-production`, `dramaflow-bgm-scoring` (required shared BGM before final cut), and `dramaflow-delivery-qc` (required FunASR forced-aligned subtitles and audio QC).
++- **Mandatory short-drama capabilities (non-optional)**: load and enforce `.agents/skills/` skills at each stage—`dramaflow-directing` (motivated protagonist voice-over cadence, dynamic vocal layering, English prompts), `dramaflow-h3-production`, `dramaflow-bgm-scoring` (shared BGM and intentional rests per delivery policy), and `dramaflow-delivery-qc` (required FunASR forced-aligned subtitles and audio QC).
  - 向用户称呼分集用 `episodes[]` 的播出位置与标题，称呼分镜或视频单元用本集位置；工具参数一律传内部 ID。
  
  ## 上下文管理与托管编排

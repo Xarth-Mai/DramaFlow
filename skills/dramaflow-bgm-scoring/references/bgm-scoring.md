@@ -41,3 +41,9 @@ All registered BGM tracks are loudness-normalized to −16 LUFS. During final-cu
 ## 5. Review and repair
 
 After rendering, inspect both technical metrics (audio/video integrity, loudness near −16 LUFS, true peak ≤ −1 dBTP, no unintended overlap or long silence) and narrative fit (mood alignment, dialogue clarity, natural entries/exits, cross-episode consistency). Fix music issues directly via `edit_timeline` (`set_bgm` / `delete_bgm` / `insert_bgm`) and re-render.
+
+## Spot against the selected take
+
+Listen once with score muted. Mark where the viewer first learns the truth, where a character learns it and where a phrase can release. Decide whose knowledge the cue follows. An early motif can foreshadow danger but may spoil a restricted view. For a surprise, try withholding the cue through the decisive syllable and landing a short accent on the reaction. Avoid doubling a strong contact sound
+
+Carry room tone across a stable location. Preserve distance and obstruction on off-screen cues. Use a brief narrowing of ambience for subjective attention only if the return to the room is clear. Compare the same phrase with and without score at matched speech level. If a consonant, breath or necessary footstep disappears, move the cue, thin the arrangement or lower it. Check the rendered return after the line and the final tail

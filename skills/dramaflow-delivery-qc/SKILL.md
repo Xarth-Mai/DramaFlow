@@ -12,6 +12,8 @@ This skill is **mandatory** before formal episode delivery. It defines visual, c
 - Director/software boundaries, review sheets, and sound-source tags: [references/production-delivery.md](references/production-delivery.md).
 - Word prompt review template: [references/prompt-review-template.docx](references/prompt-review-template.docx).
 
+Before selecting ranges or correcting picture, consult [editing and finishing](references/editing-and-finishing.md). Revisit it when the selected version or cut changes
+
 ## Mandatory Acceptance Loop
 
 1. **Blind watch first, then compare against script**: when running `inspect_video_units`, describe what the footage actually communicates first, then verify against the formal script, shot numbers, verbatim lines, and approved asset sheets. Immediately reject split-grid collages, picture-in-picture, multi-head/face drift, or unauthorized text/watermarks.

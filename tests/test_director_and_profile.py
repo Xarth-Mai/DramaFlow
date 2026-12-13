@@ -104,6 +104,17 @@ def test_director_context_injects_into_upstream_script_writer_prompt(tmp_path: P
     assert "Previous episode closing handoff state" in prompt
     assert "Character voice-over" in prompt
     assert "vocal layering" in prompt
+    for fact in (*direction.space_and_lighting, *direction.character_states, *direction.key_action_handoffs):
+        assert fact in prompt
+
+
+def test_native_writer_preserves_listening_without_saved_direction(tmp_path: Path):
+    pm, name = _make_drama_project(tmp_path)
+    source = EpisodeSource(episode_id=2, text="姜小满听完，没有回答。", revision="r2", source_kind="novel")
+    prompt = ScriptWriter(pm, name, source, task_id="listen", redo=None).prompt()
+    assert source.text in prompt
+    assert "listening pauses" in prompt
+    assert "bridge non-dialogue" not in prompt
 
 
 def test_deterministic_validators_catch_legacy_narration_and_dialogue_overload(tmp_path: Path):

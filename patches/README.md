@@ -1,6 +1,7 @@
 # ArcReel 最小补丁集
 
-每个补丁按编号顺序通过 `git apply --check` 严格校验后应用（无模糊匹配，冲突即失败）。独立业务逻辑位于 `dramaflow/`，补丁仅保留注册、调用点、参数透传、上游协议修复与最小 UI 接入。总计 7 个补丁、涉及 148 个上游文件（+3,296 / −603 行），相较旧定制 Fork（309 个文件、+14,016 / −1,762 行）上游改动行数缩减 76.5%
+每个补丁按编号顺序通过 `git apply --check` 严格校验后应用（无模糊匹配，冲突即失败）。独立业务逻辑位于 `dramaflow/`，补丁仅保留注册、调用点、参数透传、上游协议修复与最小 UI 接入。当前共 8 个补丁，按实际装配结果核对
+
 
 | 补丁 | 改动规模 | 存在理由与接入边界 | 对应回归验证 |
 | --- | --- | --- | --- |
@@ -11,3 +12,4 @@
 | `050-management-and-hermes.patch` | 19 文件（+283 / −34） | `api_keys.purpose` 令牌隔离、Alembic 双头合流迁移（`b44a905102ad` + `bc5f7e290a41` -> `d8f1c3a4b9e2`）、`production_pause` 暂停闸门、Hermes 远程制作管理工具（切至 `get_pending_items`）与单产物滚动唤醒 | `test_remote_mcp.py`、`test_wakeup_delivery.py`、`test_assistant_routes.py` + 生产库副本 Alembic 升级验证 |
 | `060-skills-and-frontend.patch` | 33 文件（+390 / −27） | 原生 Skills 的 1–2 行极小引用（指向独立 `dramaflow-*` Skills）+ 瘦身后最小前端（ChatGPT 订阅 UI、Voice Design UI、整段故事板开关、`recorded` 字幕类型与共享 BGM 工具名） | Agent Profile 物化检查 + 前端 `tsc` / `pnpm build` |
 | `070-packaging-deps.patch` | 2 文件（+23 / −1） | `pyproject.toml` 将 `packages/dramaflow` 纳入 uv workspace、声明 CPU 版 FunASR/PyTorch 依赖与 `NOTICE` 署名 | 干净工作树 `uv sync --locked` 与 Podman 镜像构建 |
+| `080-timeline-overlays.patch` | 19 文件（+576 / −25） | 时间线人物介绍、预览与导出、对白窗口闪避 | `test_postproduction_and_overlays.py`、`test_timeline_final_cut.py` |

@@ -155,17 +155,18 @@ def build_script_writer_director_context(
 
     if uses_native_drama_audio(project):
         chunks.append(
-            "Drama native audio & continuous speech cadence: use @[Character]{exact words} for on-screen dialogue, "
+            "Drama native audio & vocal layering: use @[Character]{exact words} for on-screen dialogue, "
             "[Native inner monologue] @[Character]{exact words} for private thoughts, "
             "[Off-screen dialogue] @[Character]{exact words} for live off-screen speech, "
             "[Flashback voice] @[Character]{exact words} for remembered lines, and "
             "[Character voice-over] @[Protagonist]{exact words} for first-person protagonist narration. "
-            "Never use unattributed generic narration. Keep vocal pacing continuous with minimal dead air: bridge "
-            "non-dialogue story beats, transitions, and reveals with concise first-person protagonist [Character voice-over]. "
-            "When off-screen or background speech overlaps (such as someone knocking or shouting outside a door), "
-            "explicitly direct vocal layering in English: keep protagonist voice-over clear in the foreground over "
-            "muffled/lowered background speech, dip or pause voice-over when cutting to crisp foreground dialogue, "
-            "then cut cleanly back to foreground protagonist voice-over."
+            "Stage each turn around a goal and obstacle. Show what the viewpoint character can perceive "
+            "before the reaction and carry the outcome into the next shot. Hold a stable frame unless "
+            "movement reveals new evidence or follows action. "
+            "Never use unattributed generic narration. Preserve required speech and listening pauses. "
+            "Where adaptation permits, bridge unseen information with protagonist voice-over. "
+            "Let visible reactions play without redundant speech. State foreground handoffs in English, "
+            "lower distant voices under thought and dip thought before decisive live dialogue."
         )
     if segment_storyboards_enabled(project):
         chunks.append(

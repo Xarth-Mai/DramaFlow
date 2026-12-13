@@ -11,14 +11,16 @@ This skill is **mandatory** for short-drama `reference_video` + `grid_storyboard
 
 - **Native vocal audio first**: drama reference-video projects enable native video audio by default and bind `reference_audio` per character. All dialogue, inner monologue, and protagonist voice-over are performed natively by the video model rather than routed to a separate TTS narration track.
 - **Character voice samples as formal assets**: prepare each speaking character's reference audio before video generation by calling `generate_character_voice_sample` with a clear voice `description` and short audition `text` (generating a clean 2–10s solo sample via the voice-design model), then confirm and bind it.
-- **Voice consistency, continuous cadence, and vocal layering**:
+- **Voice consistency, speech timing, and vocal layering**:
   - Reuse each character's confirmed base `reference_audio` across all units, costume derivatives, and episodes.
   - Attribute private thoughts with `[Native inner monologue] At MM:SS.mmm, @[Character]{exact words}` and first-person protagonist narration with `[Character voice-over] At MM:SS.mmm, @[Protagonist]{exact words}`, keeping the on-screen character's lips naturally closed; never substitute unattributed generic narration.
   - Keep `[Spoken dialogue]`, `[Native inner monologue]`, `[Off-screen dialogue]`, `[Flashback voice]`, and `[Character voice-over]` distinct.
-  - **Dynamic vocal layering & continuous pacing**: bridge non-dialogue action or transitions with protagonist `[Character voice-over]`. When protagonist voice-over overlaps with off-screen or background speech, state the foreground/background loudness hierarchy explicitly in English (for example: crisp close-mic foreground protagonist voice-over overpowering muffled, lower-volume off-screen shouting behind a closed door, then dipping voice-over to cut into crisp foreground dialogue or cutting straight back to foreground voice-over on a reveal).
+  - **Dynamic vocal layering**: follow the approved speech windows, including intentional pauses. When voices overlap, specify foreground and background in English, duck distant speech under close thought and yield to intelligible live dialogue before its key word. Never invent filler
   - Respect H3 request limits (max 3 reference audio clips, max 15s total reference audio); split units at natural narrative boundaries if exceeded.
 
 ## 2. Segment Storyboard Planning & Review
+
+For contact, complex blocking or uncertain timing, use [motion and previsualization](references/motion-and-previsualization.md) before committing the sheet or take
 
 - Draw all internal shots of a video unit on one ordered grid sheet as a reference attachment for H3; the generated video remains full-frame continuous footage.
 - Each panel captures the single clearest decisive instant proving that shot's narrative purpose, reusing confirmed character looks, set landmarks, and prop states. Express behind-camera characters through on-screen eyelines or off-screen speech rather than forcing them into the panel.

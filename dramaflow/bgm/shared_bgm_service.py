@@ -36,6 +36,15 @@ class BrowseSharedBgmRequest(BaseModel):
     intensity_max: StrictInt | SkipJsonSchema[None] = Field(default=None, ge=1, le=5, description="最高情绪强度 1–5")
     query: str | SkipJsonSchema[None] = Field(default=None, description="关键词搜索（匹配曲名、乐器、听感、适用剧情）")
     jianying_required: bool = Field(default=False, description="仅返回允许随剪映草稿分发原始音频的曲目")
+    target_duration_seconds: float | SkipJsonSchema[None] = Field(
+        default=None,
+        gt=0.0,
+        description="目标配乐段落时长（秒），用于优先排序具有匹配可用区间的曲目",
+    )
+    dialogue_heavy: bool = Field(
+        default=False,
+        description="是否为对白密集段落（优先排序无主唱人声、适合压低铺底的曲目）",
+    )
     limit: StrictInt = Field(default=20, ge=1, le=100, description="最多返回条数（1–100，默认 20）")
 
 
@@ -64,11 +73,17 @@ class SharedBgmItemView(BaseModel):
     instruments: tuple[str, ...]
     description: str
     suitable_scenes: tuple[str, ...]
+    unsuitable_scenes: tuple[str, ...] = ()
     recommended_usage: str
+    energy_curve: str = ""
+    has_vocals: bool | None = None
+    dialogue_friendly: bool | None = None
+    semantic_status: str = "confirmed"
     segments: tuple[dict[str, Any], ...]
     key_transitions: tuple[dict[str, Any], ...]
     license_type: str
     attribution_required: bool
+    attribution_text: str = ""
     jianying_draft_allowed: bool
 
 
@@ -107,11 +122,17 @@ def _to_view(track: SharedBgmTrack) -> SharedBgmItemView:
         instruments=track.instruments,
         description=track.description,
         suitable_scenes=track.suitable_scenes,
+        unsuitable_scenes=track.unsuitable_scenes,
         recommended_usage=track.recommended_usage,
+        energy_curve=track.energy_curve,
+        has_vocals=track.has_vocals,
+        dialogue_friendly=track.dialogue_friendly,
+        semantic_status=track.semantic_status,
         segments=tuple(seg.model_dump(mode="json") for seg in track.segments),
         key_transitions=tuple(tr.model_dump(mode="json") for tr in track.key_transitions),
         license_type=track.source.license_type,
         attribution_required=track.source.attribution_required,
+        attribution_text=track.source.attribution_text,
         jianying_draft_allowed=track.source.jianying_draft_allowed,
     )
 
@@ -133,6 +154,8 @@ async def browse_shared_bgm(
             intensity_max=value.intensity_max,
             query=value.query,
             jianying_required=value.jianying_required,
+            target_duration_seconds=value.target_duration_seconds,
+            dialogue_heavy=value.dialogue_heavy,
             limit=value.limit,
         )
         return ToolOutcome(

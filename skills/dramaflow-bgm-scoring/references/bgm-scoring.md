@@ -12,26 +12,29 @@ Read the formal script, director's notes, and actual assembled timeline (`get_ti
 ## 2. Select and register cues
 
 1. Check `get_timeline(view="bgm")` first to reuse established themes for the same series.
-2. When a new cue is needed, call `browse_shared_bgm` with `category` (`suspense`, `reversal`, `sadness`, `warmth`, `comedy`, `romance`, `guofeng_pastoral`, `epic_action`, `calm_narrative`, `cliffhanger`), `mood`, `intensity_min`/`intensity_max`, or `query`. Pass `jianying_required: true` when a Jianying draft will be delivered.
-3. Read `description`, `suitable_scenes`, `recommended_usage`, and `segments` to pick the exact `source_in`/`source_out` window that matches the beat's energy.
-4. Register selected tracks once via `register_shared_bgm(shared_ids=[...])` (idempotent; reuses existing project registrations without duplicating files) and use the returned project `bgm_id` in `edit_timeline`.
+2. When a new cue is needed, call `browse_shared_bgm` with `category` (`suspense`, `reversal`, `sadness`, `warmth`, `comedy`, `romance`, `guofeng_pastoral`, `epic_action`, `calm_narrative`, `cliffhanger`), `mood`, `intensity_min`/`intensity_max`, `query`, `target_duration_seconds`, and `dialogue_heavy`. Pass `jianying_required: true` when a Jianying draft will be delivered. Results are ranked deterministically by fit.
+3. Read `description`, `suitable_scenes`, `recommended_usage`, `segments`, and `key_transitions` to pick the exact `source_in`/`source_out` window and back-calculate `start` so musical swells or drops hit the exact dramatic turn (Hit Point).
+4. Register selected tracks once via `register_shared_bgm(shared_ids=[...])` (verified by SHA-256 digest and commercial license; idempotent under concurrent calls) and use the returned project `bgm_id` in `edit_timeline`.
 
-## 3. Spotting and timing
+## 3. Spotting, Leitmotif, Phrasing & Counterpoint
 
-- **Cross-shot continuity:** Let one cue span multiple shots within a beat so cuts feel continuous. Switch cues only for a clear narrative turn.
-- **Do not wall-to-wall score:** Leave deliberate silence before a shock, during heavy grief, or on a sharp comedic beat.
+- **Cross-shot continuity & Musical Phrasing:** Let one cue span a full narrative movement so cuts feel continuous. Switch or fade out at musical phrase boundaries rather than chopping mid-melody.
+- **Leitmotif consistency:** Reuse established protagonist, relationship, villain, and reversal tracks across episodes via `get_timeline(view="bgm")` (which exposes each registered track's full semantic profile).
+- **Hit Point alignment:** Align `key_transitions` to story reveals or reversals by computing `start = reveal_time - (transition_time - source_in)`.
+- **Counterpoint & Deliberate Silence:** Use purposeful tonal contrast when irony or hidden danger strengthens the scene, and leave deliberate silence before a shock, during heavy grief, or on a sharp comedic beat.
 - **Spotting patterns:**
   - *Foreshadowing:* Enter quietly 1–2s before a reveal or shift.
   - *Escalation:* Use a track's building segment (`segments` / `key_transitions`) or step up volume slightly as tension rises.
-  - *Twist / reversal:* Land the cue entry or energy lift on the reveal line or reaction frame.
+  - *Identity reveal / Twist / Reversal:* Land a `key_transitions` accent directly on the reveal line or reaction frame.
+  - *Family & Grief:* Hold melodic continuity across reactions; avoid frequent cue switches.
   - *Comedy:* Use light pizzicato/woodwind cues at low volume; cut cleanly before a punchline or awkward beat.
   - *Cliffhanger:* Use a `cliffhanger` cue building into the final hook, or cut abruptly on the last beat.
 
-## 4. Mixing and legacy audio
+## 4. Mixing, Speech-Window Ducking & Legacy Audio
 
-All registered BGM tracks are loudness-normalized to −16 LUFS, and final-cut rendering applies speech-band sidechain ducking and a −1 dBFS limiter automatically. Set `volume` and fades on each `insert_bgm` / `set_bgm` clip so online preview, final cut, and Jianying draft all share a solid base mix:
-- **Priority:** Dialogue & inner voice > key story SFX > BGM & ambient bed.
-- **Reference clip `volume`:** `0.40–0.50` for normal story beats with dialogue (present and driving in pauses; speech-band sidechain automatically ducks ~6–8 dB while characters speak); `0.55–0.70` for non-dialogue narrative, emotional climaxes, or cliffhanger hooks; `0.30–0.38` for very quiet or whisper-heavy dialogue.
+All registered BGM tracks are loudness-normalized to −16 LUFS. During final-cut MP4 rendering, when FunASR `fa-zh` recorded speech windows exist, BGM ducks smoothly before speech onset and recovers cleanly afterward without truncating BGM tails; when alignment is unavailable, rendering falls back to 250–3200 Hz speech-band sidechain compression (padded to full timeline length) and −1.8 dBFS limiting. Actual attenuation and final True Peak depend on program signal and must be verified on the exported file. Set `volume` and fades on each `insert_bgm` / `set_bgm` clip so web preview, final cut, and Jianying draft share a consistent base mix (dynamic ducking applies to final-cut MP4 rendering):
+- **Priority:** Dialogue & inner voice > key story SFX > BGM > non-essential ambience.
+- **Reference clip `volume`:** `0.40–0.50` for normal story beats with dialogue; `0.55–0.70` for non-dialogue narrative, emotional climaxes, or cliffhanger hooks; `0.30–0.38` for very quiet or whisper-heavy dialogue. Never lower dialogue volume to accommodate BGM.
 - **Fades:** `0.3–1.0` seconds (`fade_in` / `fade_out`) on nonoverlapping ranges.
 - **Legacy video with baked-in music:** Never mute a source clip that contains dialogue. Shorten, relocate, or omit the timeline BGM over that span to avoid two-track music clash.
 

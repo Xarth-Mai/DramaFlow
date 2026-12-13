@@ -18,8 +18,9 @@ BROWSE_SHARED_BGM = ToolDeclaration(
     name="browse_shared_bgm",
     risk=ToolRisk.READ_ONLY,
     description=(
-        "检索跨项目共享清权 BGM 曲库，可按 category、mood、intensity_min/intensity_max、query、"
-        "commercial_allowed、jianying_required 筛选，返回曲目摘要、情绪标签、响度与可用片段区间。"
+        "检索跨项目共享清权 BGM 曲库（仅返回已确认商用授权且元数据有效的曲目，按匹配度确定性排序），"
+        "可按 category、mood、intensity_min/intensity_max、query、target_duration_seconds、dialogue_heavy、"
+        "jianying_required 筛选，返回曲目摘要、情绪标签、响度、可用片段区间与转折点。"
     ),
     request_model=BrowseSharedBgmRequest,
     migration=BLOCKED,

@@ -7,7 +7,7 @@ index 1bad44593..27958a857 100644
  2. **提交**：`narration` 与 `burn_subtitles`（仅成片）按用户要求传参，未提则省略取默认。被拒时按问题码与片段说明改法。
  3. **交付**：外部 MCP 宿主提交后须先按 `poll_after_seconds` 轮询 `mcp__arcreel__get_generation_batch` 至 `done: true`（在途任务不得提前交付）。确认终态成功且产物可用后再交付：成片给出下载链接与验收结果（音视频时长与时间线明显不一致时指出）；剪映草稿告知已生成、请在 Web 端下载并填写本机剪映草稿目录。若终态为失败或取消，如实报告状态与可用恢复方式。
 +
-+**Mandatory for short-drama final cuts**: before calling `render_final_cut` (unless the user explicitly requests a music-free or review cut), execute [dramaflow-bgm-scoring](../dramaflow-bgm-scoring/SKILL.md) (`browse_shared_bgm` -> `register_shared_bgm` -> `edit_timeline` to place licensed shared BGM; do not wait for Web upload) and [dramaflow-delivery-qc](../dramaflow-delivery-qc/SKILL.md) (seam review, FunASR forced-aligned subtitles, and decode audit).
++**Mandatory for short-drama final cuts**: follow the full post-production order before calling `render_final_cut` (unless the user explicitly requests a music-free or review cut): footage/seam review -> clip selection & trims -> verify FunASR forced-aligned subtitles -> narrative BGM spotting via [dramaflow-bgm-scoring](../dramaflow-bgm-scoring/SKILL.md) (`get_timeline(view="bgm")` -> `browse_shared_bgm` -> `register_shared_bgm` -> `edit_timeline`) -> first-appearance character intro Lower-Third overlays (`insert_overlay` per `dramaflow-delivery-qc/references/character-intro.md`) -> render & verify per [dramaflow-delivery-qc](../dramaflow-delivery-qc/SKILL.md).
 diff --git a/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md b/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md
 index b9aaf6e93..bd7b0dc89 100644
 --- a/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md

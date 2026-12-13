@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from dramaflow.bgm.shared_catalog import load_shared_bgm_catalog
+from dramaflow.bgm.shared_catalog import load_shared_bgm_catalog, validate_shared_bgm_track
 from lib.bgm.library import read_bgm_library
 from lib.edit_timeline.bgm import bgm_clip_length_us
 from lib.edit_timeline.model import EditTimelineContent
+from lib.infra.content_digest import sha256_file
 from lib.infra.ffmpeg import local_file_input
 from lib.infra.media_probe import MediaProbeError, probe_media
 from lib.infra.subprocess_deadline import Spawner, run_with_deadline
@@ -62,7 +63,8 @@ def audit_timeline_bgm(
 
     for clip in ordered:
         track = library.get(clip.bgm_id)
-        if track is None or not (project_dir / track.file).is_file():
+        track_path = (project_dir / track.file) if track is not None else None
+        if track is None or track_path is None or not track_path.is_file():
             findings.append(
                 BgmQcFinding(
                     severity="error",
@@ -83,9 +85,51 @@ def audit_timeline_bgm(
                         bgm_id=clip.bgm_id,
                     )
                 )
+            actual_digest = sha256_file(track_path)
+            if actual_digest != track.content_digest:
+                findings.append(
+                    BgmQcFinding(
+                        severity="error",
+                        code="bgm_digest_mismatch",
+                        message=f"BGM 片段 {clip.id} 对应的音频文件指纹与登记记录不一致",
+                        clip_id=clip.id,
+                        bgm_id=clip.bgm_id,
+                    )
+                )
             if track.shared_id:
                 shared = catalog.get(track.shared_id)
-                if shared is not None:
+                if shared is None:
+                    findings.append(
+                        BgmQcFinding(
+                            severity="error",
+                            code="bgm_shared_metadata_missing",
+                            message=f"共享 BGM {track.shared_id} 在当前曲库档案中不存在，无法确认商用/分发授权",
+                            clip_id=clip.id,
+                            bgm_id=clip.bgm_id,
+                        )
+                    )
+                else:
+                    if shared.content_digest != track.content_digest:
+                        findings.append(
+                            BgmQcFinding(
+                                severity="error",
+                                code="bgm_shared_digest_mismatch",
+                                message=f"共享 BGM {shared.id} 档案指纹与项目登记音频不一致",
+                                clip_id=clip.id,
+                                bgm_id=clip.bgm_id,
+                            )
+                        )
+                    meta_errors = validate_shared_bgm_track(shared)
+                    if meta_errors:
+                        findings.append(
+                            BgmQcFinding(
+                                severity="error",
+                                code="bgm_shared_metadata_invalid",
+                                message=f"共享 BGM {shared.id} 档案存在无效区间或指纹：{'; '.join(meta_errors)}",
+                                clip_id=clip.id,
+                                bgm_id=clip.bgm_id,
+                            )
+                        )
                     if not shared.source.commercial_allowed:
                         findings.append(
                             BgmQcFinding(
@@ -233,23 +277,30 @@ async def check_drama_final_cut_requirements(
     burn_subtitles: bool,
     allow_no_bgm: bool = False,
     allow_unaligned_subtitles: bool = False,
+    require_jianying_license: bool = False,
+    timeline_duration_seconds: float | None = None,
     catalog_root: Path | None = None,
 ) -> None:
-    """Enforce mandatory DramaFlow delivery gates before queueing a final-cut render.
+    """Enforce mandatory DramaFlow delivery gates before queueing a final-cut or draft render.
 
-    1. Drama episodes must include timeline BGM when the shared BGM catalog is available,
-       and placed BGM clips must pass ``audit_timeline_bgm`` without errors.
-    2. Burned-subtitle renders must have recorded FunASR forced alignment for all spoken
-       units when alignment is enabled, rather than silently shipping mechanical estimates.
+    1. Placed BGM clips are ALWAYS audited for existence, digest integrity, range, and license
+       (even when ``allow_no_bgm=True``).
+    2. Drama episodes must include at least one effective BGM clip overlapping ``[0, duration_us)``
+       when the shared BGM catalog is available, unless ``allow_no_bgm=True``.
+    3. Burned-subtitle renders must have recorded FunASR forced alignment for every spoken unit
+       when alignment is enabled, distinguishing silent units from missing presentations.
     """
     import asyncio
 
     from dramaflow.speech.subtitle_alignment import alignment_enabled
     from lib.artifacts.version_manager import VersionManager
+    from lib.edit_timeline.readout import project_readout
+    from lib.edit_timeline.sources import load_episode_script_units, load_episode_sources
     from lib.edit_timeline.store import EditTimelineStore
     from lib.final_cut.basis import video_resource_type_for
     from lib.final_cut.errors import FinalCutError
     from lib.jianying_draft.basis import draft_unit_ids
+    from lib.speech.speech_composition import admit_script_unit
     from server.services.presentation.presentation_read_model import (
         PresentationReadModelService,
         PresentationUnavailableError,
@@ -263,34 +314,55 @@ async def check_drama_final_cut_requirements(
     if target is None:
         return
 
+    if timeline_duration_seconds is not None and timeline_duration_seconds > 0:
+        duration_us = round(timeline_duration_seconds * 1_000_000)
+    else:
+        try:
+            script_units = await asyncio.to_thread(load_episode_script_units, projects, project_name, document.episode)
+            sources = await load_episode_sources(
+                projects, project_name, script_units, {clip.unit_id for clip in target.content.clips}
+            )
+            duration_us = round(project_readout(document, target, sources).duration * 1_000_000)
+        except Exception:
+            duration_us = 0
+
+    # Always audit placed BGM clips for integrity & licensing regardless of allow_no_bgm.
+    if target.content.bgm:
+        bgm_findings = await asyncio.to_thread(
+            audit_timeline_bgm,
+            project_dir,
+            project,
+            target.content,
+            duration_us if duration_us > 0 else 10**12,
+            catalog_root=catalog_root,
+            require_jianying_license=require_jianying_license,
+        )
+        errors = [f for f in bgm_findings if f.severity == "error"]
+        if errors:
+            raise FinalCutError(
+                "final_cut_bgm_invalid",
+                "时间线 BGM 质检未通过：" + "；".join(f.message for f in errors),
+                timeline_id=timeline_id,
+                revision=revision,
+                findings=[{"code": f.code, "message": f.message, "clip_id": f.clip_id} for f in errors],
+            )
+
     if project.get("content_mode") == "drama" and not allow_no_bgm:
         catalog = await asyncio.to_thread(load_shared_bgm_catalog, catalog_root)
-        if not target.content.bgm and catalog.tracks:
+        effective_bgm = [
+            clip
+            for clip in target.content.bgm
+            if bgm_clip_length_us(clip) > 0 and (duration_us <= 0 or clip.start_us < duration_us)
+        ]
+        if not effective_bgm and catalog.tracks:
             raise FinalCutError(
                 "final_cut_bgm_required",
-                "短剧成片尚未添加背景音乐：请先调用 browse_shared_bgm 与 register_shared_bgm 选曲，"
-                "并通过 edit_timeline 摆放 BGM 后再导出（若用户明确要求无配乐版，传 allow_no_bgm=true）",
+                "短剧成片尚未添加有效背景音乐（当前无 BGM 或全部片段落在时间线末尾之外）："
+                "请先调用 browse_shared_bgm 与 register_shared_bgm 选曲，并通过 edit_timeline 摆放 BGM 后再导出"
+                "（若用户明确要求无配乐版，传 allow_no_bgm=true）",
                 timeline_id=timeline_id,
                 revision=revision,
             )
-        if target.content.bgm:
-            bgm_findings = await asyncio.to_thread(
-                audit_timeline_bgm,
-                project_dir,
-                project,
-                target.content,
-                10**12,
-                catalog_root=catalog_root,
-            )
-            errors = [f for f in bgm_findings if f.severity == "error"]
-            if errors:
-                raise FinalCutError(
-                    "final_cut_bgm_invalid",
-                    "时间线 BGM 质检未通过：" + "；".join(f.message for f in errors),
-                    timeline_id=timeline_id,
-                    revision=revision,
-                    findings=[{"code": f.code, "message": f.message, "clip_id": f.clip_id} for f in errors],
-                )
 
     if burn_subtitles and alignment_enabled() and not allow_unaligned_subtitles:
         kind, items = await asyncio.to_thread(load_episode_items, projects, project_name, project, document.episode)
@@ -298,9 +370,13 @@ async def check_drama_final_cut_requirements(
         versions = await asyncio.to_thread(VersionManager, project_dir)
         reader = PresentationReadModelService(projects)
         unaligned: list[str] = []
+        missing_presentation: list[str] = []
         for unit_id in draft_unit_ids(target.content, items):
+            item = items[unit_id]
+            admission = admit_script_unit(kind, item)
+            expects_speech = bool(admission.preparation.utterances)
             effective = await asyncio.to_thread(
-                unit_rendition, versions, kind=kind, item=items[unit_id], unit_id=unit_id, narration=narration
+                unit_rendition, versions, kind=kind, item=item, unit_id=unit_id, narration=narration
             )
             try:
                 presented = await reader.materialize_unit(
@@ -310,19 +386,26 @@ async def check_drama_final_cut_requirements(
                     variant=effective,
                 )
             except PresentationUnavailableError:
+                if expects_speech:
+                    missing_presentation.append(unit_id)
                 continue
             pres = presented.presentation
             if pres.subtitles and (pres.alignment_needs_check or pres.timing != "recorded"):
                 unaligned.append(unit_id)
-        if unaligned:
+        if unaligned or missing_presentation:
+            details: list[str] = []
+            if unaligned:
+                details.append("未完成 FunASR 实音强制对齐：" + "、".join(unaligned))
+            if missing_presentation:
+                details.append("含对白但呈现数据缺失：" + "、".join(missing_presentation))
             raise FinalCutError(
                 "final_cut_subtitles_unaligned",
-                "以下视频单元的字幕尚未完成 FunASR 实音强制对齐（当前为估算时间）："
-                + "、".join(unaligned)
-                + "。请先排查对应单元音频或重对齐后再正式导出（若仅导出审阅版，传 allow_unaligned_subtitles=true）",
+                "字幕对齐校验未通过（"
+                + "；".join(details)
+                + "）。请先排查对应单元音频或重对齐后再正式导出（若仅导出审阅版，传 allow_unaligned_subtitles=true）",
                 timeline_id=timeline_id,
                 revision=revision,
-                unit_ids=unaligned,
+                unit_ids=[*unaligned, *missing_presentation],
             )
 
 

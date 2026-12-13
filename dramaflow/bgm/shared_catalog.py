@@ -9,6 +9,7 @@ import json
 import os
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -43,9 +44,9 @@ class SharedBgmSource(BaseModel):
     isrc: str | None = None
     license_type: str = Field(min_length=1)
     license_url: str = ""
-    commercial_allowed: bool = True
-    jianying_draft_allowed: bool = True
-    content_id_risk: str = "none"
+    commercial_allowed: bool = False
+    jianying_draft_allowed: bool = False
+    content_id_risk: str = "unknown"
     attribution_required: bool = False
     attribution_text: str = ""
 
@@ -76,7 +77,13 @@ class SharedBgmTrack(BaseModel):
     instruments: tuple[str, ...] = ()
     description: str = ""
     suitable_scenes: tuple[str, ...] = ()
+    unsuitable_scenes: tuple[str, ...] = ()
     recommended_usage: str = ""
+    energy_curve: str = ""
+    has_vocals: bool | None = None
+    dialogue_friendly: bool | None = None
+    loop_range: tuple[float, float] | None = None
+    semantic_status: Literal["confirmed", "unconfirmed"] = "confirmed"
     segments: tuple[SharedBgmSegment, ...] = ()
     key_transitions: tuple[SharedBgmTransition, ...] = ()
     source: SharedBgmSource
@@ -128,6 +135,27 @@ def resolve_shared_bgm_file(track: SharedBgmTrack, root: Path | None = None) -> 
     return candidate if candidate.is_file() else None
 
 
+def validate_shared_bgm_track(track: SharedBgmTrack) -> tuple[str, ...]:
+    """Validate structural integrity of a shared BGM track's timestamps, digest, and ranges."""
+    errors: list[str] = []
+    if len(track.content_digest) < 16 or not all(c in "0123456789abcdefABCDEF" for c in track.content_digest):
+        errors.append(f"invalid content_digest: {track.content_digest!r}")
+    limit_s = track.duration_seconds + 0.25
+    for idx, seg in enumerate(track.segments):
+        if seg.end <= seg.start:
+            errors.append(f"segment[{idx}] end ({seg.end}s) <= start ({seg.start}s)")
+        if seg.end > limit_s:
+            errors.append(f"segment[{idx}] end ({seg.end}s) exceeds duration ({track.duration_seconds}s)")
+    for idx, tr in enumerate(track.key_transitions):
+        if tr.time > limit_s:
+            errors.append(f"key_transition[{idx}] time ({tr.time}s) exceeds duration ({track.duration_seconds}s)")
+    if track.loop_range is not None:
+        l_start, l_end = track.loop_range
+        if l_start < 0 or l_end <= l_start or l_end > limit_s:
+            errors.append(f"invalid loop_range {track.loop_range!r} for duration {track.duration_seconds}s")
+    return tuple(errors)
+
+
 def _matches_query(track: SharedBgmTrack, terms: Sequence[str]) -> bool:
     haystack = " ".join(
         (
@@ -146,6 +174,86 @@ def _matches_query(track: SharedBgmTrack, terms: Sequence[str]) -> bool:
     return all(term in haystack for term in terms)
 
 
+def score_shared_bgm_track(
+    track: SharedBgmTrack,
+    *,
+    category: str | None = None,
+    mood: str | None = None,
+    intensity_min: int | None = None,
+    intensity_max: int | None = None,
+    query: str | None = None,
+    target_duration_seconds: float | None = None,
+    dialogue_heavy: bool = False,
+) -> float:
+    """Deterministic, explainable relevance score for ranking matching shared BGM tracks."""
+    score = 0.0
+    cat_norm = category.strip().lower() if category else None
+    mood_norm = mood.strip().lower() if mood else None
+    terms = [t for t in (query or "").strip().lower().split() if t]
+
+    if cat_norm and track.category.lower() == cat_norm:
+        score += 20.0
+    if mood_norm:
+        lower_moods = [m.lower() for m in track.moods]
+        if mood_norm in lower_moods:
+            score += 18.0
+        elif any(mood_norm in m for m in lower_moods):
+            score += 10.0
+
+    if intensity_min is not None or intensity_max is not None:
+        lo = intensity_min if intensity_min is not None else 1
+        hi = intensity_max if intensity_max is not None else 5
+        target_intensity = (lo + hi) / 2.0
+        score += max(0.0, 10.0 - abs(track.intensity - target_intensity) * 3.0)
+
+    if terms:
+        scenes_text = " ".join(track.suitable_scenes).lower()
+        usage_text = track.recommended_usage.lower()
+        moods_text = " ".join(track.moods).lower()
+        style_text = " ".join((*track.style, *track.instruments)).lower()
+        desc_text = f"{track.title} {track.description}".lower()
+        for term in terms:
+            if term in scenes_text:
+                score += 10.0
+            if term in usage_text:
+                score += 8.0
+            if term in moods_text:
+                score += 8.0
+            if term in style_text:
+                score += 5.0
+            if term in desc_text:
+                score += 4.0
+
+    if dialogue_heavy:
+        if track.has_vocals is True:
+            score -= 15.0
+        elif track.has_vocals is False:
+            score += 4.0
+        if track.dialogue_friendly is True:
+            score += 8.0
+        elif track.dialogue_friendly is False:
+            score -= 8.0
+        if track.intensity <= 3:
+            score += 3.0
+
+    if target_duration_seconds is not None and target_duration_seconds > 0:
+        if any((seg.end - seg.start) >= target_duration_seconds for seg in track.segments):
+            score += 10.0
+        elif track.duration_seconds >= target_duration_seconds:
+            score += 5.0
+        else:
+            shortfall = (target_duration_seconds - track.duration_seconds) / target_duration_seconds
+            score -= min(10.0, shortfall * 10.0)
+
+    if track.segments:
+        score += 2.0
+    if track.key_transitions:
+        score += 1.5
+    if track.semantic_status == "confirmed":
+        score += 4.0
+    return round(score, 4)
+
+
 def search_shared_bgm(
     catalog: SharedBgmCatalog,
     *,
@@ -155,17 +263,21 @@ def search_shared_bgm(
     intensity_max: int | None = None,
     query: str | None = None,
     jianying_required: bool = False,
+    target_duration_seconds: float | None = None,
+    dialogue_heavy: bool = False,
     limit: int = 20,
 ) -> tuple[SharedBgmTrack, ...]:
-    """按分类、情绪、强度、关键词和授权条件筛选共享 BGM。"""
+    """Filter and deterministically rank shared BGM tracks by narrative and technical fit."""
     cat_norm = category.strip().lower() if category else None
     mood_norm = mood.strip().lower() if mood else None
     terms = [t for t in (query or "").strip().lower().split() if t]
-    matched: list[SharedBgmTrack] = []
+    scored: list[tuple[float, str, SharedBgmTrack]] = []
     for track in catalog.tracks:
         if not track.source.commercial_allowed:
             continue
         if jianying_required and not track.source.jianying_draft_allowed:
+            continue
+        if validate_shared_bgm_track(track):
             continue
         if cat_norm and track.category.lower() != cat_norm:
             continue
@@ -177,10 +289,19 @@ def search_shared_bgm(
             continue
         if terms and not _matches_query(track, terms):
             continue
-        matched.append(track)
-        if len(matched) >= limit:
-            break
-    return tuple(matched)
+        rank_score = score_shared_bgm_track(
+            track,
+            category=category,
+            mood=mood,
+            intensity_min=intensity_min,
+            intensity_max=intensity_max,
+            query=query,
+            target_duration_seconds=target_duration_seconds,
+            dialogue_heavy=dialogue_heavy,
+        )
+        scored.append((-rank_score, track.id, track))
+    scored.sort(key=lambda row: (row[0], row[1]))
+    return tuple(track for _, _, track in scored[:limit])
 
 
 __all__ = [
@@ -193,6 +314,8 @@ __all__ = [
     "SharedBgmTransition",
     "load_shared_bgm_catalog",
     "resolve_shared_bgm_file",
+    "score_shared_bgm_track",
     "search_shared_bgm",
     "shared_bgm_dir",
+    "validate_shared_bgm_track",
 ]

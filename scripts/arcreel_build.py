@@ -216,6 +216,22 @@ def _apply_patches(target_dir: Path, *, check_only: bool = False) -> list[str]:
     return applied
 
 
+def _normalize_permissions(target_dir: Path) -> None:
+    """Ensure assembled files and directories are readable by non-root container users."""
+    for root, dirs, files in os.walk(target_dir):
+        root_path = Path(root)
+        if ".git" in root_path.parts:
+            dirs[:] = []
+            continue
+        root_path.chmod(root_path.stat().st_mode | 0o755)
+        for name in files:
+            path = root_path / name
+            if path.is_symlink():
+                continue
+            mode = path.stat().st_mode
+            path.chmod(mode | (0o755 if (mode & 0o100) else 0o644))
+
+
 def prepare(
     *,
     output_dir: Path,
@@ -238,6 +254,8 @@ def prepare(
         shutil.copy2(output_dir / "uv.lock", DEPLOY_UV_LOCK)
     elif sync_uv_lock and target_commit == lock["commit"] and DEPLOY_UV_LOCK.is_file():
         shutil.copy2(DEPLOY_UV_LOCK, output_dir / "uv.lock")
+
+    _normalize_permissions(output_dir)
 
     df_sha = dramaflow_commit()
     dirty_suffix = "-dirty" if df_sha.endswith("-dirty") else ""

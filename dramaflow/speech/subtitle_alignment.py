@@ -13,6 +13,7 @@ import logging
 import math
 import os
 import re
+import shutil
 import subprocess
 import threading
 from collections.abc import Callable, Sequence
@@ -447,6 +448,37 @@ def _find_local_model_snapshot(cache_dir: Path) -> Path | None:
     return None
 
 
+def _ensure_ffmpeg_on_path(cache_dir: Path) -> None:
+    """Ensure an executable ``ffmpeg`` appears on PATH before unreadable dirs like ``/root/.local/bin``.
+
+    FunASR executes ``subprocess.check_output(["ffmpeg", "-version"])`` at import time and only
+    catches ``FileNotFoundError``; in non-root containers with ``/root/.local/bin`` on PATH, a
+    missing ``ffmpeg`` surfaces as ``PermissionError`` and aborts ``from funasr import AutoModel``.
+    """
+    if shutil.which("ffmpeg"):
+        return
+    try:
+        bundled = Path(ffmpeg_executable())
+    except Exception:
+        return
+    if not bundled.is_file():
+        return
+    bin_dir = cache_dir / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    shim = bin_dir / "ffmpeg"
+    if not shim.exists():
+        try:
+            shim.symlink_to(bundled)
+        except OSError:
+            pass
+    if shim.exists():
+        current_path = os.environ.get("PATH", "")
+        bin_str = str(bin_dir)
+        parts = [p for p in current_path.split(os.pathsep) if p]
+        if bin_str not in parts:
+            os.environ["PATH"] = os.pathsep.join([bin_str, *parts])
+
+
 def _get_fa_model() -> Any:
     """Lazy-load and reuse the FunASR fa-zh FP32 CPU model in-process."""
     global _CACHED_MODEL, _CACHED_MODEL_KEY
@@ -457,6 +489,7 @@ def _get_fa_model() -> Any:
         return _CACHED_MODEL
 
     cache_dir.mkdir(parents=True, exist_ok=True)
+    _ensure_ffmpeg_on_path(cache_dir)
     if not os.environ.get("MODELSCOPE_CACHE"):
         os.environ["MODELSCOPE_CACHE"] = str(cache_dir)
 

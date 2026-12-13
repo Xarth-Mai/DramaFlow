@@ -234,3 +234,43 @@ async def test_drama_final_cut_gate_requires_bgm_unless_explicitly_bypassed(tmp_
         allow_no_bgm=True,
         catalog_root=shared_root,
     )
+
+    # Burned subtitles gate blocks units with unaligned mechanical subtitles.
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch
+
+    ep1 = {
+        "episode": 1,
+        "title": "ep1",
+        "video_units": [{"unit_id": "E1U1", "duration_seconds": 6, "text": "@[场景]里，@[甲]{测试台词。}"}],
+    }
+    pm.save_script("demo-gate", ep1, "episode_1.json")
+    proj = pm.load_project("demo-gate")
+    proj["episodes"] = [{"episode": 1, "title": "ep1", "script_file": "episode_1.json"}]
+    pm.save_project("demo-gate", proj)
+
+    fake_presented = SimpleNamespace(
+        presentation=SimpleNamespace(
+            subtitles=(SimpleNamespace(text="测试台词。"),),
+            timing="mechanical",
+            alignment_needs_check=True,
+        )
+    )
+    with patch(
+        "server.services.presentation.presentation_read_model.PresentationReadModelService.materialize_unit",
+        new=AsyncMock(return_value=fake_presented),
+    ):
+        with pytest.raises(FinalCutError) as sub_exc:
+            await check_drama_final_cut_requirements(
+                pm,
+                "demo-gate",
+                timeline_id=doc.id,
+                revision=1,
+                narration="without_narration",
+                burn_subtitles=True,
+                allow_no_bgm=True,
+                allow_unaligned_subtitles=False,
+                catalog_root=shared_root,
+            )
+        assert sub_exc.value.code == "final_cut_subtitles_unaligned"
+        assert sub_exc.value.params["unit_ids"] == ["E1U1"]

@@ -311,8 +311,8 @@ async def check_drama_final_cut_requirements(
                 )
             except PresentationUnavailableError:
                 continue
-            subtitle = presented.subtitle
-            if subtitle.cues and (subtitle.alignment_needs_check or subtitle.timing != "recorded"):
+            pres = presented.presentation
+            if pres.subtitles and (pres.alignment_needs_check or pres.timing != "recorded"):
                 unaligned.append(unit_id)
         if unaligned:
             raise FinalCutError(

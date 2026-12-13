@@ -1,0 +1,62 @@
+diff --git a/NOTICE b/NOTICE
+index c893ae56a..60b5c738d 100644
+--- a/NOTICE
++++ b/NOTICE
+@@ -107,4 +107,13 @@ ArcReel 随附 lib/subtitle_style/fonts/SourceHanSansCN-Bold.otf，即 Adobe 思
+ 未作修改。思源黑体按 SIL 开源字体许可证 1.1 版授权，许可证全文见
+ lib/subtitle_style/fonts/LICENSE.txt。
+ 
++==== Prompt Optimizer template / Prompt Optimizer 模板 ====
++
++The reference-video authoring template adapts Prompt Optimizer's video-structured
++template from commit 5df3d6c291a341096d6807113d6fa255dcca5d97.
++Prompt Optimizer is Copyright (C) 2025 linshenkx, licensed under AGPL-3.0-only.
++Source: https://github.com/linshenkx/prompt-optimizer
++
++参考生视频视觉编写模板依据上述版本的多镜头分镜模板，适配 ArcReel 的生成单元、资产引用和台词格式。
++
+ ==== End of Notices ====
+diff --git a/pyproject.toml b/pyproject.toml
+index 5db4f00c1..9ba9ffacc 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -47,6 +47,10 @@ dependencies = [
+     "anthropic>=2.0.0",
+     "boto3>=1.44.13",
+     "botocore>=1.44.13",
++    "dramaflow",
++    "funasr==1.4.29",
++    "torch==2.15.0",
++    "torchaudio==2.11.1",
+ ]
+ 
+ [dependency-groups]
+@@ -72,11 +76,19 @@ dev = [
+ ]
+ 
+ [tool.uv.workspace]
+-members = ["packages/arcreel-market-core", "packages/arcreel-catalog-core"]
++members = ["packages/arcreel-market-core", "packages/arcreel-catalog-core", "packages/dramaflow"]
++
++[[tool.uv.index]]
++name = "pytorch-cpu"
++url = "https://download.pytorch.org/whl/cpu"
++explicit = true
+ 
+ [tool.uv.sources]
+ arcreel-market-core = { workspace = true }
+ arcreel-catalog-core = { workspace = true }
++dramaflow = { workspace = true }
++torch = { index = "pytorch-cpu" }
++torchaudio = { index = "pytorch-cpu" }
+ 
+ [build-system]
+ requires = ["hatchling"]
+@@ -258,6 +270,7 @@ DEP002 = [
+     "python-multipart", # Starlette 解析 multipart/form-data 的后端
+     "socksio",
+     "lxml",             # BeautifulSoup 的 lxml / lxml-xml 解析器后端
++    "torchaudio",       # FunASR fa-zh 运行时 fbank 特征提取后端
+     "pytest-testmon",   # pytest 插件，经 entry point 加载；按改动选测试，用法见 docs/agents/testing.md
+ ]
+ DEP004 = [

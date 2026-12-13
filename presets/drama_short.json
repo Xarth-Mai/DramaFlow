@@ -1,0 +1,64 @@
+{
+  "name": "drama_short",
+  "description": "DramaFlow 短剧原生参考生视频生产预设（H3 REF2VA + 整段故事板 + 角色参考音频）",
+  "project_settings": {
+    "content_mode": "drama",
+    "generation_mode": "reference_video",
+    "grid_storyboard": true,
+    "aspect_ratio": "9:16",
+    "episode_target_duration_seconds": 75,
+    "speech_rate_ups": 7.0,
+    "character_voice_binding": "reference_audio",
+    "narration_delivery": "post_production",
+    "video_generate_audio": true,
+    "preferred_video_resolution": "480p"
+  },
+  "providers": {
+    "text": [
+      {
+        "provider": "DeepSeek",
+        "models": ["deepseek-flash", "deepseek-v4-pro"]
+      },
+      {
+        "provider": "TokenHub",
+        "models": ["hy4-flash"]
+      },
+      {
+        "provider": "chatgpt-subscription",
+        "note": "通过 OAuth 订阅接入 OpenAI Responses API（需配置 ARCREEL_CHATGPT_SOCKS_PROXY）"
+      }
+    ],
+    "image": [
+      {
+        "provider": "SparkCine-OAI",
+        "models": ["img-2-5s", "img-2-5f"],
+        "max_reference_images": 8,
+        "unit_price_cny": 0.02
+      }
+    ],
+    "video": [
+      {
+        "provider": "SparkCine",
+        "models": ["h3-video-prism", "h3-video"],
+        "duration_range_seconds": [4, 30],
+        "max_reference_images": 9,
+        "max_reference_audios": 3,
+        "max_reference_audio_total_seconds": 15,
+        "max_prompt_chars": 7000,
+        "min_reference_short_edge_px": 720,
+        "pricing_cny_per_second": {
+          "480p": 0.015,
+          "720p": 0.025,
+          "768p": 0.025
+        }
+      }
+    ],
+    "audio": [
+      {
+        "provider": "TokenHub",
+        "voice_design_model": "minimax-voice-design",
+        "tts_model": "minimax-speech-2.8-turbo"
+      }
+    ]
+  }
+}

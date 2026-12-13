@@ -1,0 +1,2353 @@
+diff --git a/lib/artifacts/artifact_version_provenance.py b/lib/artifacts/artifact_version_provenance.py
+index 8604300af..fe0baac30 100644
+--- a/lib/artifacts/artifact_version_provenance.py
++++ b/lib/artifacts/artifact_version_provenance.py
+@@ -80,7 +80,20 @@ def is_typed_media_resource(resource_type: str) -> bool:
+ 
+ 
+ def read_audio_target(record: Mapping[str, Any]) -> AudioVersionTarget:
+-    return validate_audio_target(record, lambda text, _: build_narration_audio_basis_from_canonical_text(text))
++    speaker = record.get("tts_speaker")
++    voice_clone_digest = record.get("tts_voice_clone_digest")
++    if voice_clone_digest is not None and (not isinstance(voice_clone_digest, str) or speaker is None):
++        raise ValueError("invalid TTS clone provenance")
++    if speaker is None:
++        return validate_audio_target(record, lambda text, _: build_narration_audio_basis_from_canonical_text(text))
++    if not isinstance(speaker, str) or not speaker.strip():
++        raise ValueError("invalid TTS speaker")
++    return validate_audio_target(
++        record,
++        lambda text, settings: build_narration_audio_basis_from_canonical_text(
++            text, speaker=speaker, settings=settings, voice_clone_digest=voice_clone_digest
++        ),
++    )
+ 
+ 
+ def validate_audio_target(
+diff --git a/lib/artifacts/media_artifact_currency.py b/lib/artifacts/media_artifact_currency.py
+index 50f550df7..8759058b1 100644
+--- a/lib/artifacts/media_artifact_currency.py
++++ b/lib/artifacts/media_artifact_currency.py
+@@ -52,7 +52,7 @@ from lib.script.storyboard_sequence import (
+     resolve_storyboard_video_image,
+ )
+ from lib.speech.character_voice import character_voice_binding
+-from lib.speech.narration_delivery import build_narration_audio_basis
++from lib.speech.narration_delivery import build_narration_audio_basis, character_tts_claim, character_tts_settings
+ from lib.speech.speech_artifact_provenance import (
+     build_blocked_video_speech_basis,
+     build_video_duration_basis,
+@@ -69,15 +69,22 @@ DURATION_INVALID_CODE = "video_duration_invalid"
+ 
+ def build_current_audio_artifact_basis(
+     *,
++    project_path: Path,
+     project: Mapping[str, Any],
+     item: Mapping[str, Any],
+     skeleton_kind: str,
+     version_record: Mapping[str, Any],
+ ) -> ArtifactBasisDescriptor | None:
+     try:
+-        read_audio_target(version_record)
++        target = read_audio_target(version_record)
+         preparation = admit_script_unit(skeleton_kind, item).preparation
+-        return ArtifactBasisDescriptor.from_basis(build_narration_audio_basis(preparation))
++        settings = character_tts_settings(project, preparation) if target.basis.kind_version >= 3 else None
++        digest = None
++        if target.basis.kind_version == 4:
++            digest = character_tts_claim(project_path, project, preparation)["voice_clone_digest"]
++        return ArtifactBasisDescriptor.from_basis(
++            build_narration_audio_basis(preparation, settings=settings, voice_clone_digest=digest)
++        )
+     except TypeError, ValueError:
+         return None
+ 
+@@ -88,6 +95,7 @@ class AudioBasisRules(Protocol):
+     def project(
+         self,
+         *,
++        project_path: Path,
+         project: Mapping[str, Any],
+         item: Mapping[str, Any],
+         skeleton_kind: str,
+diff --git a/lib/artifacts/planner_media.py b/lib/artifacts/planner_media.py
+index 0baeaf230..18cf036f9 100644
+--- a/lib/artifacts/planner_media.py
++++ b/lib/artifacts/planner_media.py
+@@ -66,12 +66,14 @@ from lib.speech.speech_composition import (
+     SpeechComposition,
+     SpeechFieldLocation,
+     SpeechInputUtterance,
++    SpeechMode,
+     SpeechPreparation,
+     SpeechUnitSnapshot,
+     admit_script_unit,
+ )
+ from lib.speech.speech_presentation import (
+     PresentationMedia,
++    RecordedSpeechTiming,
+     SpeechPresentation,
+     materialize_speech_presentation,
+     presentation_artifact_paths,
+@@ -192,6 +194,7 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+         try:
+             if resource_type == "audio":
+                 current_basis = self.audio_rules.project(
++                    project_path=self.project_dir,
+                     project=self.project,
+                     item=item,
+                     skeleton_kind=episode.kind,
+@@ -427,16 +430,15 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+         )
+ 
+     def _timeline(self, episode: int, timeline_id: str):
+-        from lib.edit_timeline.store import document_relpath, read_timeline_document
++        from lib.edit_timeline.store import read_timeline_document
+ 
+-        relative = document_relpath(episode, timeline_id)
+-        if self._safe_present_path(relative) is None:
+-            return None
+         return read_timeline_document(
+             self.project_dir,
+             episode,
+             timeline_id,
+-            read_bytes=lambda _: self._read_dependency(relative, "edit timeline"),
++            read_bytes=lambda path: self._read_dependency(
++                path.relative_to(self.project_dir).as_posix(), "edit timeline"
++            ),
+         )
+ 
+     def _plan_final_cut(self, key: ArtifactKey) -> None:
+@@ -661,7 +663,13 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+         if (variant == USE_TTS) != (audio_pair is not None):
+             return None
+         frozen_audio, current_audio = audio_pair if audio_pair is not None else (None, None)
+-        frozen_preparation = self._persisted_speech_preparation(resource_id, subtitle, presentation)
++        admission = admit_script_unit(episode.kind, item)
++        recorded = subtitle.get("timing") == "recorded"
++        frozen_preparation = (
++            admission.preparation
++            if recorded and admission.allowed
++            else self._persisted_speech_preparation(resource_id, subtitle, presentation)
++        )
+         raw_audio_enabled = presentation.get("video")
+         provider_audio_enabled = (
+             raw_audio_enabled.get("audio_enabled") if isinstance(raw_audio_enabled, Mapping) else None
+@@ -670,6 +678,17 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+             return None
+         if frozen_video.evidence.basis.kind == UPLOADED_VIDEO_BASIS_KIND and provider_audio_enabled is not True:
+             return None
++
++        def timing(video: PresentationMedia, audio: PresentationMedia | None) -> RecordedSpeechTiming | None:
++            source = audio
++            if source is None and provider_audio_enabled and admission.mode is SpeechMode.CHARACTER_SPEECH:
++                source = video
++            return (
++                RecordedSpeechTiming.read(self.project_dir, source.evidence, frozen_preparation)
++                if source is not None
++                else None
++            )
++
+         try:
+             frozen = materialize_speech_presentation(
+                 frozen_preparation,
+@@ -677,7 +696,9 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+                 video=frozen_video,
+                 narration_audio=frozen_audio,
+                 provider_audio_enabled=provider_audio_enabled,
+-                subtitle_sentences_prepared=True,
++                timing=timing(frozen_video, frozen_audio) if recorded else None,
++                alignment_needs_check=bool(subtitle.get("alignment_needs_check")),
++                subtitle_sentences_prepared=not recorded,
+             )
+         except TypeError, ValueError:
+             return None
+@@ -708,7 +729,6 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+ 
+         current_subtitle: ArtifactBasis | None = None
+         current_presentation: ArtifactBasis | None = None
+-        admission = admit_script_unit(episode.kind, item)
+         if admission.allowed:
+             try:
+                 current = materialize_speech_presentation(
+@@ -717,6 +737,7 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+                     video=current_video,
+                     narration_audio=current_audio,
+                     provider_audio_enabled=provider_audio_enabled,
++                    timing=timing(current_video, current_audio),
+                 )
+             except TypeError, ValueError:
+                 pass
+@@ -873,7 +894,7 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+             text = cue.get("text")
+             speaker = cue.get("speaker")
+             if owner == "narrator":
+-                if speaker is not None:
++                if speaker is not None and (not isinstance(speaker, str) or not speaker.strip()):
+                     return None
+                 speaker_required = False
+             elif owner == "character":
+@@ -889,6 +910,7 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+                     text=text,
+                     speaker=cast(str | None, speaker),
+                     speaker_required=speaker_required,
++                    post_production=not speaker_required,
+                     location=SpeechFieldLocation(("cues", index)),
+                 )
+             )
+diff --git a/lib/config/resolver.py b/lib/config/resolver.py
+index 1ce3cb951..57ebd7bf3 100644
+--- a/lib/config/resolver.py
++++ b/lib/config/resolver.py
+@@ -31,7 +31,7 @@ from lib.config.service import (
+     ConfigService,
+ )
+ from lib.db.repositories.credential_repository import CredentialRepository
+-from lib.speech.character_voice import CharacterVoiceBinding
++from lib.speech.character_voice import CharacterVoiceBinding, uses_native_drama_audio
+ from lib.speech.narration_config import (
+     TTS_GROUP_FIELDS,
+     USE_TTS,
+@@ -412,7 +412,8 @@ def derive_voice_consistency(
+     :func:`builtin_video_audio_track` 得出该位，不各自解读一份声明。
+     """
+     if (
+-        reference_audio_mode == "direct"
++        has_audio
++        and reference_audio_mode == "direct"
+         and generation_mode == "reference_video"
+         and character_voice_binding == "reference_audio"
+     ):
+@@ -861,6 +862,8 @@ class ConfigResolver:
+         svc: ConfigService,
+         project: dict | None,
+     ) -> bool:
++        if uses_native_drama_audio(project):
++            return True
+         raw = await svc.get_setting("video_generate_audio", "")
+         value = _parse_bool(raw) if raw else self._DEFAULT_VIDEO_GENERATE_AUDIO
+ 
+diff --git a/lib/generation/media_generator.py b/lib/generation/media_generator.py
+index d8b977d46..7b1e65e36 100644
+--- a/lib/generation/media_generator.py
++++ b/lib/generation/media_generator.py
+@@ -705,11 +705,11 @@ class MediaGenerator:
+             materialize_frozen_image,
+         )
+         from lib.references.reference_compression import (
+-            LADDER_STEPS,
+             CompressedRef,
+             ReferencePayloadFloorError,
+             ReferenceSpec,
+             compressed_reference_payload,
++            last_ladder_step,
+         )
+ 
+         resubmit_unsafe = False
+@@ -779,6 +779,9 @@ class MediaGenerator:
+                 )
+ 
+             limits = await self._reference_limits(provider_id)
++            last_step = last_ladder_step(
++                {spec.role for spec in effective_specs if not (spec.provider_asset or spec.external_url)}
++            )
+             step = 0
+             while True:
+                 cm = compressed_reference_payload(effective_specs, limits=limits, start_step=step)
+@@ -800,7 +803,7 @@ class MediaGenerator:
+                             or (provider_resubmit_is_unsafe is not None and provider_resubmit_is_unsafe())
+                         ):
+                             raise
+-                        if landed < LADDER_STEPS:
++                        if landed < last_step:
+                             step = landed + 1
+                             continue
+                         raise ReferencePayloadFloorError() from e
+@@ -825,6 +828,7 @@ class MediaGenerator:
+         task_id: str | None = None,
+         commit_formal_output: Callable[[Path, Path, Mapping[str, Any]], int] | None = None,
+         before_submit: Callable[[], Awaitable[None]] | None = None,
++        before_commit: Callable[[Path], Awaitable[Mapping[str, Any]]] | None = None,
+         quality: str | None = None,
+         reference_sources: Mapping[str, Path] | None = None,
+         frozen_images: Mapping[Path, FrozenImageDescriptor] | None = None,
+@@ -851,6 +855,8 @@ class MediaGenerator:
+ 
+         if formal_output and commit_formal_output is None:
+             raise ValueError("formal image output requires an artifact commit callback")
++        if before_commit is not None and not formal_output:
++            raise ValueError("image review requires staged formal output")
+         output_path, staged_output_path, backend_output_path = await run_sync_transaction(
+             self._prepare_image_target_sync,
+             resource_type=resource_type,
+@@ -971,6 +977,8 @@ class MediaGenerator:
+                 )
+             else:
+                 assert commit_formal_output is not None
++                if before_commit is not None:
++                    metadata.update(await before_commit(staged_output_path))
+                 new_version = await run_noninterruptible_sync(
+                     _commit_formal_image_output,
+                     commit_formal_output,
+@@ -993,6 +1001,7 @@ class MediaGenerator:
+         before_commit: Callable[[Path], Awaitable[None]] | None = None,
+         commit_staged: Callable[[Path, Path], int | PaidVersionCommit] | None = None,
+         target_resource: tuple[str, str] | None = None,
++        voice_design_prompt: str | None = None,
+         **version_metadata,
+     ) -> tuple[Path, int]:
+         """
+@@ -1036,7 +1045,9 @@ class MediaGenerator:
+                 purpose=CallPurpose.GENERATION_TASK,
+                 inputs=_ledger_inputs(
+                     voice=voice,
+-                    parameters=_ledger_inputs(language_type=language_type, speed=speed),
++                    parameters=_ledger_inputs(
++                        language_type=language_type, speed=speed, voice_design_prompt=voice_design_prompt
++                    ),
+                 ),
+             ) as call:
+                 request = AudioSynthesisRequest(
+@@ -1045,6 +1056,7 @@ class MediaGenerator:
+                     voice=voice,
+                     language_type=language_type,
+                     speed=speed,
++                    voice_design_prompt=voice_design_prompt,
+                 )
+                 if before_submit is not None:
+                     await before_submit()
+@@ -1052,6 +1064,8 @@ class MediaGenerator:
+                 if not await run_noninterruptible_sync(staged_path.is_file):
+                     raise RuntimeError("audio backend completed without a regular output file")
+                 call.success(result)
++                if result.provider_request_id:
++                    version_metadata["provider_request_id"] = result.provider_request_id
+ 
+             await self._trash_if_target_deleted(
+                 resource_type=resource_type,
+diff --git a/lib/project/asset_operations.py b/lib/project/asset_operations.py
+index 37ae1f6f9..c9622f690 100644
+--- a/lib/project/asset_operations.py
++++ b/lib/project/asset_operations.py
+@@ -55,7 +55,7 @@ from lib.project.project_change_hints import emit_project_change_batch, emit_pro
+ from lib.project.project_migration_failure import assert_project_dir_schema_compatible
+ from lib.project.script_store import ProjectScriptStore
+ from lib.references.reference_catalog import derivative_reference
+-from lib.speech.audio_utils import resolve_audio_ref_path, resolve_stale_reference_audio
++from lib.speech.audio_utils import VOICE_CLONE_CONFIRMATION, resolve_audio_ref_path, resolve_stale_reference_audio
+ 
+ if TYPE_CHECKING:
+     from lib.project.asset_merge import AssetMergeReport
+@@ -1323,6 +1323,7 @@ class ProjectAssetOperations(ProjectScriptStore):
+         if key is None:
+             raise KeyError(f"角色 '{char_name}' 不存在")
+         project["characters"][key]["reference_audio"] = ref_path
++        project["characters"][key].pop(VOICE_CLONE_CONFIRMATION, None)
+         project["characters"][key]["voice_updated_at"] = datetime.now(UTC).isoformat()
+ 
+     def install_character_reference_audio(
+diff --git a/lib/project/asset_types.py b/lib/project/asset_types.py
+index 1c0399d46..6f70cc629 100644
+--- a/lib/project/asset_types.py
++++ b/lib/project/asset_types.py
+@@ -86,7 +86,14 @@ ASSET_SPECS: dict[str, AssetSpec] = {
+         namespace_priority=0,
+         reference_list_fields=("characters_in_segment", "characters_in_scene", "characters_in_shot"),
+         original_image_fields=("reference_image",),
+-        extra_string_fields=("voice_style", "reference_image", "reference_audio", "voice_notice_dismissed_at"),
++        extra_string_fields=(
++            "voice_style",
++            "reference_image",
++            "reference_audio",
++            "voice_notice_dismissed_at",
++            "tts_backend",
++            "tts_voice",
++        ),
+         extra_list_fields=(ALIASES_FIELD,),
+         agent_editable_extra_fields=("voice_style", ALIASES_FIELD),
+         supports_derivatives=True,
+diff --git a/lib/speech/audio_utils.py b/lib/speech/audio_utils.py
+index 2262f8709..7ca74c028 100644
+--- a/lib/speech/audio_utils.py
++++ b/lib/speech/audio_utils.py
+@@ -3,12 +3,15 @@
+ import logging
+ import os
+ import tempfile
++from collections.abc import Mapping
+ from pathlib import Path
+ 
+ from lib.infra.async_thread import run_noninterruptible_sync, run_sync_transaction
++from lib.infra.content_digest import prefixed_canonical_json_digest, prefixed_sha256_file
+ from lib.infra.ffmpeg import FfmpegUnavailableError
+ from lib.infra.media_probe import MediaProbe, MediaProbeError, probe_media
+ from lib.infra.path_safety import safe_resolve
++from lib.speech.narration_config import parse_tts_backend
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -26,6 +29,27 @@ _CONTAINER_FORMAT_TOKENS = {
+     ".mp3": {"mp3"},
+ }
+ 
++VOICE_CLONE_CONFIRMATION = "voice_clone_confirmation"
++
++
++def voice_clone_fingerprint(project_dir: Path, entry: Mapping[str, object]) -> str | None:
++    backend, voice, sample = (entry.get(key) for key in ("tts_backend", "tts_voice", "reference_audio"))
++    if not isinstance(backend, str) or not isinstance(voice, str) or not isinstance(sample, str) or not voice.strip():
++        return None
++    pair = parse_tts_backend(backend)
++    path = resolve_audio_ref_path(project_dir, project_dir / "characters" / "refs_audio", sample)
++    if pair is None or path is None or not path.is_file():
++        return None
++    try:
++        return prefixed_canonical_json_digest([*pair, voice.strip(), prefixed_sha256_file(path)])
++    except OSError:
++        return None
++
++
++def confirmed_voice_clone(project_dir: Path, entry: Mapping[str, object]) -> str | None:
++    fingerprint = voice_clone_fingerprint(project_dir, entry)
++    return fingerprint if fingerprint == entry.get(VOICE_CLONE_CONFIRMATION) else None
++
+ 
+ def resolve_audio_ref_path(project_dir: Path, audio_refs_dir: Path, rel_path: str | None) -> Path | None:
+     """解析 reference_audio 字段值，仅当其确实落在 characters/refs_audio 内才返回。
+@@ -143,7 +167,9 @@ async def probe_existing_audio_duration_seconds(path: Path) -> float | None:
+     return await probe_existing_media_duration_seconds(path)
+ 
+ 
+-async def probe_reference_audio_total_seconds(paths: list[Path]) -> float | None:
++async def probe_reference_audio_total_seconds(
++    paths: list[Path], *, require_valid_samples: bool = False
++) -> float | None:
+     """探测多段参考音频文件的总时长（秒），供请求期总时长能力校验使用。
+ 
+     任一文件时长探测失败（随包 ffmpeg 不可用、文件损坏）都返回 None 而非部分求和：半截总时长会
+@@ -151,8 +177,27 @@ async def probe_reference_audio_total_seconds(paths: list[Path]) -> float | None
+     """
+     total = 0.0
+     for path in paths:
+-        duration = await probe_existing_audio_duration_seconds(path)
+-        if duration is None:
+-            return None
++        if require_valid_samples:
++            formats = _CONTAINER_FORMAT_TOKENS.get(path.suffix.lower(), set())
++            try:
++                size = (await run_noninterruptible_sync(path.stat)).st_size
++            except OSError:
++                return None
++            if not formats or size > AUDIO_REFERENCE_MAX_BYTES:
++                return None
++            probe = await _probe_or_none(path)
++            if (
++                probe is None
++                or probe.first_stream("audio") is None
++                or not formats.intersection(probe.container_formats)
++            ):
++                return None
++            duration = probe.duration_seconds
++            if duration is None or not AUDIO_REFERENCE_MIN_SECONDS <= duration <= AUDIO_REFERENCE_MAX_SECONDS:
++                return None
++        else:
++            duration = await probe_existing_audio_duration_seconds(path)
++            if duration is None:
++                return None
+         total += duration
+     return total
+diff --git a/lib/speech/character_voice.py b/lib/speech/character_voice.py
+index cfe0c6f3c..f33ddc90c 100644
+--- a/lib/speech/character_voice.py
++++ b/lib/speech/character_voice.py
+@@ -20,6 +20,12 @@ VALID_CHARACTER_VOICE_BINDINGS: frozenset[str] = frozenset(get_args(CharacterVoi
+ PROJECT_FIELD = "character_voice_binding"
+ 
+ 
++def uses_native_drama_audio(project: Mapping[str, object] | None) -> bool:
++    return bool(
++        project and project.get("content_mode") == "drama" and project.get("generation_mode") == "reference_video"
++    )
++
++
+ def character_voice_binding(project: Mapping[str, object] | None) -> CharacterVoiceBinding | None:
+     """项目声明的角色声音绑定方式；无项目上下文返回 None。
+ 
+@@ -31,6 +37,8 @@ def character_voice_binding(project: Mapping[str, object] | None) -> CharacterVo
+     """
+     if project is None:
+         return None
++    if uses_native_drama_audio(project):
++        return "reference_audio"
+     raw = project.get(PROJECT_FIELD)
+     if isinstance(raw, str) and raw in VALID_CHARACTER_VOICE_BINDINGS:
+         return cast(CharacterVoiceBinding, raw)
+diff --git a/lib/speech/narration_config.py b/lib/speech/narration_config.py
+index 5c0d0ec39..2f244c1ed 100644
+--- a/lib/speech/narration_config.py
++++ b/lib/speech/narration_config.py
+@@ -5,6 +5,8 @@ from collections.abc import Mapping
+ from dataclasses import dataclass
+ from typing import Literal
+ 
++from lib.speech.character_voice import uses_native_drama_audio
++
+ POST_PRODUCTION = "post_production"
+ USE_TTS = "use_tts"
+ NarrationDelivery = Literal["post_production", "use_tts"]
+@@ -78,6 +80,8 @@ def parse_tts_speed(raw: object) -> float | None:
+ def project_narration_delivery(project: Mapping[str, object]) -> NarrationDelivery:
+     """项目的旁白交付方式；缺失或取值不认识时按后期配音处理。"""
+ 
++    if uses_native_drama_audio(project):
++        return POST_PRODUCTION
+     return USE_TTS if project.get(NARRATION_DELIVERY_FIELD) == USE_TTS else POST_PRODUCTION
+ 
+ 
+@@ -117,6 +121,8 @@ def _invalid_tts_group_code(project: Mapping[str, object]) -> str:
+ def validate_project_narration_config(project: Mapping[str, object]) -> None:
+     """项目可继承全局配音设置。显式覆盖时须同时指定模型、音色。"""
+ 
++    if uses_native_drama_audio(project):
++        return
+     if any(k in project for k in TTS_GROUP_FIELDS) and project_tts_settings(project) is None:
+         raise NarrationConfigError(_invalid_tts_group_code(project))
+ 
+diff --git a/lib/speech/narration_delivery.py b/lib/speech/narration_delivery.py
+index 76c8489eb..517b38a74 100644
+--- a/lib/speech/narration_delivery.py
++++ b/lib/speech/narration_delivery.py
+@@ -6,6 +6,7 @@ generation does not read it: narration delivery never affects a video request.
+ """
+ 
+ import unicodedata
++from collections.abc import Mapping
+ from pathlib import Path
+ 
+ from lib.artifacts.artifact_manifest import (
+@@ -15,11 +16,69 @@ from lib.artifacts.artifact_manifest import (
+     ArtifactManifestEntry,
+     ProjectArtifactManifestAdapter,
+ )
++from lib.project.asset_types import normalize_asset_bucket, normalize_asset_name
+ from lib.project.resource_paths import resource_relative_path
+-from lib.speech.narration_config import POST_PRODUCTION, USE_TTS, NarrationDelivery, TtsSynthesisSettings
++from lib.speech.audio_utils import confirmed_voice_clone
++from lib.speech.character_voice import uses_native_drama_audio
++from lib.speech.narration_config import (
++    POST_PRODUCTION,
++    USE_TTS,
++    NarrationConfigError,
++    NarrationDelivery,
++    TtsSynthesisSettings,
++    project_narration_delivery,
++    require_project_tts_generation,
++    tts_group_fields,
++)
+ from lib.speech.speech_composition import SpeechMode, SpeechOwner, SpeechPreparation
+ 
+ 
++def character_tts_settings(
++    project: Mapping[str, object], preparation: SpeechPreparation | None
++) -> TtsSynthesisSettings:
++    """Resolve only an explicitly bound character voice for paid synthesis."""
++    if uses_native_drama_audio(project):
++        raise NarrationConfigError("native_drama_tts_disabled")
++    if project_narration_delivery(project) != USE_TTS:
++        raise NarrationConfigError("narration_delivery_post_production")
++    speaker = narration_speaker(preparation) if preparation is not None else None
++    if speaker is None:
++        raise NarrationConfigError("character_tts_binding_required")
++    character = normalize_asset_bucket(project.get("characters")).get(speaker)
++    if not isinstance(character, dict) or not character.get("tts_backend") or not character.get("tts_voice"):
++        raise NarrationConfigError("character_tts_binding_required")
++    return require_project_tts_generation(
++        {
++            "narration_delivery": project.get("narration_delivery"),
++            "audio_backend": character["tts_backend"],
++            "narration_voice": character["tts_voice"],
++            "narration_speed": project.get("narration_speed"),
++        }
++    )
++
++
++def narration_speaker(preparation: SpeechPreparation) -> str | None:
++    speakers = {
++        normalize_asset_name(u.speaker) if u.speaker else None
++        for u in preparation.utterances
++        if u.owner is SpeechOwner.NARRATOR
++    }
++    return next(iter(speakers)) if len(speakers) == 1 else None
++
++
++def character_tts_claim(
++    project_path: Path,
++    project: Mapping[str, object],
++    preparation: SpeechPreparation,
++) -> dict[str, str]:
++    speaker = narration_speaker(preparation)
++    character = normalize_asset_bucket(project.get("characters")).get(speaker) if speaker is not None else None
++    fingerprint = confirmed_voice_clone(project_path, character) if isinstance(character, dict) else None
++    if speaker is None or fingerprint is None:
++        raise NarrationConfigError("character_tts_binding_required")
++    return {"character_id": speaker, "voice_clone_digest": fingerprint}
++
++
+ def canonical_narration_text(preparation: SpeechPreparation) -> str:
+     """Return the exact canonical narrator text consumed by synthesis and its basis."""
+ 
+@@ -36,6 +95,9 @@ def canonical_narration_text(preparation: SpeechPreparation) -> str:
+ 
+ def build_narration_audio_basis(
+     preparation: SpeechPreparation,
++    *,
++    settings: TtsSynthesisSettings | None = None,
++    voice_clone_digest: str | None = None,
+ ) -> ArtifactBasis:
+     """Build the minimum formal basis for one unit's paid TTS artifact."""
+ 
+@@ -46,11 +108,17 @@ def build_narration_audio_basis(
+     text = canonical_narration_text(preparation)
+     if not text:
+         raise ValueError("narration audio basis requires non-empty narrator text")
+-    return build_narration_audio_basis_from_canonical_text(text)
++    return build_narration_audio_basis_from_canonical_text(
++        text, speaker=narration_speaker(preparation), settings=settings, voice_clone_digest=voice_clone_digest
++    )
+ 
+ 
+ def build_narration_audio_basis_from_canonical_text(
+     text: str,
++    *,
++    speaker: str | None = None,
++    settings: TtsSynthesisSettings | None = None,
++    voice_clone_digest: str | None = None,
+ ) -> ArtifactBasis:
+     """Build a TTS basis from already-canonical synthesis facts.
+ 
+@@ -60,6 +128,17 @@ def build_narration_audio_basis_from_canonical_text(
+ 
+     if not text:
+         raise ValueError("empty narration text")
++    if settings is not None:
++        if not speaker:
++            raise ValueError("paid character TTS basis requires its speaker")
++        inputs = {"text": text, "speaker": speaker, **tts_group_fields(settings)}
++        if voice_clone_digest is not None:
++            inputs["voice_clone_digest"] = voice_clone_digest
++        return ArtifactBasis.build(
++            "narration-delivery/tts-audio",
++            kind_version=4 if voice_clone_digest is not None else 3,
++            inputs=inputs,
++        )
+     return ArtifactBasis.build("narration-delivery/tts-audio", kind_version=2, inputs={"text": text})
+ 
+ 
+@@ -68,12 +147,14 @@ def register_narration_audio_transactionally(
+     project_path: Path,
+     episode: int,
+     preparation: SpeechPreparation,
++    settings: TtsSynthesisSettings | None = None,
++    voice_clone_digest: str | None = None,
+ ) -> ArtifactBasis:
+     """Register a TTS basis while preserving the prior entry on failure."""
+ 
+     artifact_path = resource_relative_path("audio", preparation.unit_id)
+     key = ArtifactKey.episode_audio(episode, preparation.unit_id)
+-    basis = build_narration_audio_basis(preparation)
++    basis = build_narration_audio_basis(preparation, settings=settings, voice_clone_digest=voice_clone_digest)
+     adapter = ProjectArtifactManifestAdapter(project_path)
+     previous = adapter.get_entry(key)
+     expected = ArtifactManifestEntry(artifact_path=artifact_path, basis_digest=basis.digest)
+diff --git a/lib/speech/speech_artifact_provenance.py b/lib/speech/speech_artifact_provenance.py
+index 60477d540..cd7b7c615 100644
+--- a/lib/speech/speech_artifact_provenance.py
++++ b/lib/speech/speech_artifact_provenance.py
+@@ -18,7 +18,7 @@ from lib.infra.schema_guards import is_finite_number, is_str
+ from lib.project.asset_types import asset_name_comparison_key, normalize_asset_bucket
+ from lib.speech.narration_delivery import POST_PRODUCTION, USE_TTS
+ from lib.speech.speech_composition import SpeechMode, SpeechOwner, SpeechPreparation
+-from lib.speech.subtitle_sentences import split_sentences
++from lib.speech.subtitle_sentences import split_subtitle_cues
+ 
+ RenditionVariant = Literal["post_production", "use_tts"]
+ _DEFAULT_SUBTITLE_TIMING_POLICY: Mapping[str, object] = {
+@@ -442,7 +442,7 @@ def project_subtitle_utterances(
+                 speaker=utterance.speaker,
+                 text=sentence,
+             )
+-            for sentence in ((text,) if subtitle_sentences_prepared else split_sentences(text))
++            for sentence in ((text,) if subtitle_sentences_prepared else split_subtitle_cues(text))
+         )
+     return tuple(values)
+ 
+diff --git a/lib/speech/speech_composition/__init__.py b/lib/speech/speech_composition/__init__.py
+index bae334001..e04c3e400 100644
+--- a/lib/speech/speech_composition/__init__.py
++++ b/lib/speech/speech_composition/__init__.py
+@@ -80,6 +80,7 @@ class SpeechInputUtterance:
+     speaker: str | None
+     speaker_required: bool
+     location: SpeechFieldLocation
++    post_production: bool = False
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+@@ -175,7 +176,11 @@ class SpeechComposition:
+             speaker = entry.speaker.strip() if isinstance(entry.speaker, str) else ""
+             if entry.speaker_required and not speaker:
+                 problems.append(_empty_speaker_problem(snapshot.unit_id, entry.location))
+-            owner = SpeechOwner.CHARACTER if speaker or entry.speaker_required else SpeechOwner.NARRATOR
++            owner = (
++                SpeechOwner.CHARACTER
++                if not entry.post_production and (speaker or entry.speaker_required)
++                else SpeechOwner.NARRATOR
++            )
+             utterances.append(
+                 SpeechUtterance(
+                     owner=owner,
+@@ -272,15 +277,13 @@ def _append_structured_entry(
+         problems.append(_parse_problem(unit_id, speaker_location))
+         return
+     named_speaker = speaker.strip() if isinstance(speaker, str) else ""
+-    if not speaker_required and named_speaker:
+-        problems.append(_parse_problem(unit_id, speaker_location))
+-        return
+     entries.append(
+         SpeechInputUtterance(
+             speaker=named_speaker or None,
+             speaker_required=speaker_required,
+             text=text,
+             location=speaker_location if speaker_required and not named_speaker else text_location,
++            post_production=not speaker_required,
+         )
+     )
+ 
+@@ -320,16 +323,18 @@ def adapt_narration_segment(segment: Mapping[str, object]) -> SpeechUnitSnapshot
+     unit_id = segment.get("segment_id")
+     normalized_unit_id = unit_id if isinstance(unit_id, str) else ""
+     text = segment.get("novel_text")
++    speaker = segment.get("narration_speaker")
+     problems = _initial_problems(segment, normalized_unit_id, "segment_id")
+     entries: list[SpeechInputUtterance] = []
+     _append_utterances(entries, problems, normalized_unit_id, segment)
+     if isinstance(text, str) and text.strip():
+         entries.append(
+             SpeechInputUtterance(
+-                speaker=None,
++                speaker=speaker if isinstance(speaker, str) else None,
+                 speaker_required=False,
+                 text=text,
+                 location=SpeechFieldLocation(("novel_text",)),
++                post_production=True,
+             )
+         )
+     else:
+@@ -399,6 +404,7 @@ def adapt_video_unit(unit: Mapping[str, object]) -> SpeechUnitSnapshot:
+                 SpeechInputUtterance(
+                     speaker=part.speaker or None,
+                     speaker_required=bool(part.speaker),
++                    post_production=getattr(part, "post_production", False),
+                     text=part.text,
+                     location=location,
+                 )
+diff --git a/lib/speech/speech_presentation.py b/lib/speech/speech_presentation.py
+index 71c37e435..55c3be9b6 100644
+--- a/lib/speech/speech_presentation.py
++++ b/lib/speech/speech_presentation.py
+@@ -8,9 +8,11 @@ media probing, browser playback, and editor serialization remain adapters.
+ import base64
+ import math
+ from dataclasses import dataclass
++from pathlib import Path
+ from typing import Literal, Protocol
+ 
+ from lib.artifacts.artifact_manifest import ArtifactBasis, ArtifactBasisDescriptor
++from lib.infra.content_digest import canonical_json_digest
+ from lib.speech.narration_delivery import POST_PRODUCTION, USE_TTS
+ from lib.speech.speech_artifact_provenance import (
+     RenditionVariant,
+@@ -21,6 +23,13 @@ from lib.speech.speech_artifact_provenance import (
+     project_subtitle_utterances,
+ )
+ from lib.speech.speech_composition import SpeechMode, SpeechOwner, SpeechPreparation
++from dramaflow.speech.subtitle_alignment import (
++    ALIGNER_VERSION,
++    AlignedCueRecord,
++    raw_utterances_from_preparation,
++    read_alignment_cache,
++    spoken_text_digest,
++)
+ from lib.speech.subtitle_sentences import subtitle_reading_units
+ 
+ MICROSECONDS_PER_SECOND = 1_000_000
+@@ -67,7 +76,7 @@ class PresentationMedia:
+ 
+ @dataclass(frozen=True, slots=True)
+ class SubtitleCue:
+-    """One contiguous, mechanically allocated subtitle interval."""
++    """One contiguous subtitle interval in the source media timeline."""
+ 
+     start_microseconds: int
+     duration_microseconds: int
+@@ -155,6 +164,71 @@ class MechanicalSubtitleTiming:
+         return tuple(cues)
+ 
+ 
++@dataclass(frozen=True, slots=True)
++class RecordedSpeechTiming:
++    """Forced-aligned subtitle cues computed from the selected audio and formal script."""
++
++    cues: tuple[AlignedCueRecord, ...]
++    aligner_version: str = ALIGNER_VERSION
++
++    @classmethod
++    def read(
++        cls,
++        project_path: Path,
++        media: SelectedMediaEvidence,
++        preparation: SpeechPreparation,
++    ) -> RecordedSpeechTiming | None:
++        utterances = raw_utterances_from_preparation(preparation)
++        if not utterances:
++            return None
++        entry = read_alignment_cache(
++            project_path,
++            media.content_digest,
++            spoken_text_digest(utterances),
++        )
++        if entry is None or entry.status != "ok" or not entry.cues:
++            return None
++        return cls(cues=entry.cues, aligner_version=entry.aligner_version)
++
++    @property
++    def basis_identity(self) -> dict[str, object]:
++        return {
++            "kind": "forced-alignment",
++            "version": 1,
++            "aligner": self.aligner_version,
++            "cues": canonical_json_digest([cue.to_dict() for cue in self.cues]),
++        }
++
++    def distribute(
++        self,
++        utterances: tuple[SubtitleUtteranceEvidence, ...],
++        *,
++        boundary_microseconds: int,
++    ) -> tuple[SubtitleCue, ...]:
++        if type(boundary_microseconds) is not int or boundary_microseconds <= 0:
++            raise ValueError("boundary_microseconds must be a positive integer")
++        if not utterances:
++            return ()
++        result: list[SubtitleCue] = []
++        for cue in self.cues:
++            start = cue.start_microseconds
++            if result:
++                start = max(start, result[-1].end_microseconds)
++            end = min(cue.end_microseconds, boundary_microseconds)
++            if end <= start:
++                raise ValueError("aligned subtitle cue exceeds media boundary or overlaps")
++            result.append(
++                SubtitleCue(
++                    start_microseconds=start,
++                    duration_microseconds=end - start,
++                    text=cue.text,
++                    owner=cue.owner,
++                    speaker=cue.speaker,
++                )
++            )
++        return tuple(result)
++
++
+ @dataclass(frozen=True, slots=True)
+ class VideoPresentationTrack:
+     media: PresentationMedia
+@@ -203,12 +277,13 @@ class SpeechPresentation:
+     subtitles: tuple[SubtitleCue, ...]
+     subtitle_basis: ArtifactBasis
+     presentation_basis: ArtifactBasis
+-    timing: Literal["mechanical"] = "mechanical"
++    timing: Literal["mechanical", "recorded"] = "mechanical"
++    alignment_needs_check: bool = False
+     subtitles_adjustable: bool = True
+     provenance: Literal["verified"] = "verified"
+ 
+     def subtitle_artifact_dict(self) -> dict[str, object]:
+-        return {
++        payload: dict[str, object] = {
+             "schema_version": 1,
+             "unit_id": self.unit_id,
+             "variant": self.variant,
+@@ -217,12 +292,15 @@ class SpeechPresentation:
+             "basis": ArtifactBasisDescriptor.from_basis(self.subtitle_basis).to_dict(),
+             "cues": [cue.to_dict() for cue in self.subtitles],
+         }
++        if self.alignment_needs_check:
++            payload["alignment_needs_check"] = True
++        return payload
+ 
+     def subtitles_webvtt(self) -> str:
+         return subtitles_webvtt(self.subtitles)
+ 
+     def to_dict(self) -> dict[str, object]:
+-        return {
++        payload: dict[str, object] = {
+             "schema_version": 1,
+             "provenance": self.provenance,
+             "unit_id": self.unit_id,
+@@ -239,6 +317,9 @@ class SpeechPresentation:
+             "subtitles_adjustable": self.subtitles_adjustable,
+             "subtitles_webvtt": self.subtitles_webvtt(),
+         }
++        if self.alignment_needs_check:
++            payload["alignment_needs_check"] = True
++        return payload
+ 
+ 
+ def materialize_speech_presentation(
+@@ -249,6 +330,7 @@ def materialize_speech_presentation(
+     provider_audio_enabled: bool,
+     narration_audio: PresentationMedia | None = None,
+     timing: SubtitleTimingPolicy | None = None,
++    alignment_needs_check: bool = False,
+     subtitle_sentences_prepared: bool = False,
+ ) -> SpeechPresentation:
+     """Materialize one validated presentation from selected real media."""
+@@ -318,6 +400,8 @@ def materialize_speech_presentation(
+         subtitles=subtitles,
+         subtitle_basis=subtitle_basis,
+         presentation_basis=presentation_basis,
++        timing="recorded" if isinstance(timing_adapter, RecordedSpeechTiming) else "mechanical",
++        alignment_needs_check=alignment_needs_check,
+     )
+ 
+ 
+@@ -374,6 +458,7 @@ __all__ = [
+     "MediaSelection",
+     "NarrationPresentationTrack",
+     "PresentationMedia",
++    "RecordedSpeechTiming",
+     "SpeechPresentation",
+     "SubtitleCue",
+     "SubtitleTimingPolicy",
+diff --git a/lib/speech/speech_rate.py b/lib/speech/speech_rate.py
+index 56b0a9d62..827e0535c 100644
+--- a/lib/speech/speech_rate.py
++++ b/lib/speech/speech_rate.py
+@@ -21,7 +21,7 @@ from lib.infra.text_metrics import count_reading_units
+ DEFAULT_SPEECH_RATE_UPS: float = 5.0
+ 
+ SPEECH_RATE_UPS_BY_LANGUAGE: dict[str, float] = {
+-    "zh": 5.0,
++    "zh": 7.0,
+     "en": 2.5,
+     "vi": 2.5,
+     "ru": 2.5,
+diff --git a/lib/speech/subtitle_sentences.py b/lib/speech/subtitle_sentences.py
+index bddef7ea1..c78b24d80 100644
+--- a/lib/speech/subtitle_sentences.py
++++ b/lib/speech/subtitle_sentences.py
+@@ -15,6 +15,8 @@ _ZH_SENTENCE = re.compile(
+     rf"[{_ZH_TERMINATORS}]*[^{_ZH_TERMINATORS}]+[{_ZH_TERMINATORS}]*[{_ZH_CLOSERS}]*",
+ )
+ _LATIN_BOUNDARY = re.compile(r"(?<=[.!?])\s+")
++_ZH_CLAUSE_BOUNDARY = re.compile(r"(?<=[，、；：])(?![”’」』）】》)])")
++_LATIN_CLAUSE_BOUNDARY = re.compile(r"(?<=[,;:])\s+")
+ 
+ 
+ def _is_chinese(text: str) -> bool:
+@@ -40,3 +42,32 @@ def subtitle_reading_units(text: str) -> int:
+ 
+     language = "zh" if _is_chinese(text) else "en"
+     return max(count_reading_units(text, language), 1)
++
++
++def split_subtitle_cues(text: str) -> tuple[str, ...]:
++    """Break long lines at existing clause boundaries while keeping short lines intact."""
++    chinese = _is_chinese(text)
++    limit = 18 if chinese else 12
++    minimum = 6 if chinese else 4
++    boundary = _ZH_CLAUSE_BOUNDARY if chinese else _LATIN_CLAUSE_BOUNDARY
++    cues: list[str] = []
++    for sentence in split_sentences(text):
++        if subtitle_reading_units(sentence) <= limit:
++            cues.append(sentence)
++            continue
++        current = ""
++        for clause in boundary.split(sentence):
++            joined = (current + ("" if chinese or not current else " ") + clause).strip()
++            if (
++                current
++                and subtitle_reading_units(joined) > limit
++                and subtitle_reading_units(current) >= minimum
++                and subtitle_reading_units(clause) >= minimum
++            ):
++                cues.append(current)
++                current = clause.strip()
++            else:
++                current = joined
++        if current:
++            cues.append(current)
++    return tuple(cues)
+diff --git a/server/routers/assets/_asset_router_factory.py b/server/routers/assets/_asset_router_factory.py
+index 5910e43ec..f0243f4a3 100644
+--- a/server/routers/assets/_asset_router_factory.py
++++ b/server/routers/assets/_asset_router_factory.py
+@@ -52,6 +52,9 @@ from lib.project.asset_types import (
+ )
+ from lib.project.project_change_hints import project_change_source
+ from lib.project.project_manager import ProjectManager
++from lib.speech.audio_utils import VOICE_CLONE_CONFIRMATION, voice_clone_fingerprint
++from lib.speech.character_voice import uses_native_drama_audio
++from lib.speech.narration_config import parse_tts_backend
+ from server.http.i18n import Translator
+ from server.routers.assets._asset_derivative_status import register_derivative_status_routes
+ from server.routers.assets._asset_derivatives import register_derivative_routes
+@@ -208,7 +211,9 @@ def build_asset_router(
+     update_fields: tuple[str, ...] = ("description", spec.sheet_field, *spec.extra_string_fields)
+     update_list_fields: tuple[str, ...] = spec.extra_list_fields
+     image_fields = (spec.sheet_field, *spec.original_image_fields)
+-    voice_fields = ("reference_audio",) if asset_type == "character" else ()
++    voice_fields = (
++        ("reference_audio", "tts_backend", "tts_voice", "confirm_voice_clone") if asset_type == "character" else ()
++    )
+ 
+     router = APIRouter()
+     register_asset_prompt_preview_routes(router, spec=spec, pm_getter=pm_getter)
+@@ -275,12 +280,19 @@ def build_asset_router(
+             if value is not None and not isinstance(value, str):
+                 raise _not_a_string(field)
+         _require_string_list_fields(req, update_list_fields)
++        confirm_voice_clone = req.get("confirm_voice_clone")
++        if confirm_voice_clone is not None and (asset_type != "character" or confirm_voice_clone is not True):
++            raise UnprocessableError("asset_field_invalid_value")
+ 
+         bridge = EventLoopBridge.capture()
+         try:
+ 
+             def _sync() -> dict[str, Any]:
+                 manager = pm_getter()
++                if any(
++                    req.get(field) is not None for field in ("confirm_voice_clone", "tts_backend", "tts_voice")
++                ) and uses_native_drama_audio(manager.load_project(project_name)):
++                    raise UnprocessableError("native_drama_tts_disabled")
+ 
+                 def _mutate(entry: dict) -> None:
+                     _require_owned_files(spec, entry_name, entry, req)
+@@ -306,6 +318,22 @@ def build_asset_router(
+                                 record_asset_aliases(entry, req[field], asset_name=entry_name)
+                                 continue
+                             entry[field] = req[field]
++                    if voice_changed:
++                        entry.pop(VOICE_CLONE_CONFIRMATION, None)
++                    if confirm_voice_clone:
++                        from lib.config.resolver import ConfigResolver
++                        from lib.db import async_session_factory
++
++                        _require_owned_files(spec, entry_name, {}, {"reference_audio": entry.get("reference_audio")})
++                        fingerprint = voice_clone_fingerprint(manager.get_project_path(project_name), entry)
++                        pair = parse_tts_backend(entry.get("tts_backend"))
++                        if fingerprint is None or pair is None:
++                            raise UnprocessableError("character_tts_binding_required")
++                        profile = bridge.run(ConfigResolver(async_session_factory).audio_model_profile(*pair))
++                        voice = entry["tts_voice"].strip()
++                        if not profile.accepts_voice(voice) or any(option.id == voice for option in profile.voices):
++                            raise UnprocessableError("narration_tts_voice_invalid")
++                        entry[VOICE_CLONE_CONFIRMATION] = fingerprint
+ 
+                 with project_change_source("webui"):
+                     result = manager.update_asset_entry(asset_type, project_name, entry_name, _mutate)
+diff --git a/server/routers/generation/generate.py b/server/routers/generation/generate.py
+index 8f03a079e..1b2a74f22 100644
+--- a/server/routers/generation/generate.py
++++ b/server/routers/generation/generate.py
+@@ -11,6 +11,7 @@
+ 
+ import asyncio
+ import logging
++from pathlib import Path
+ 
+ from fastapi import APIRouter, HTTPException
+ from pydantic import BaseModel, ConfigDict, Field
+@@ -55,9 +56,10 @@ from lib.script.storyboard_sequence import (
+     find_storyboard_item,
+     get_storyboard_items,
+ )
++from lib.speech.character_voice import uses_native_drama_audio
+ from lib.speech.narration_config import NarrationConfigError, TtsSynthesisSettings, tts_group_fields
+-from lib.speech.narration_delivery import canonical_narration_text
+-from lib.speech.speech_composition import SpeechMode, admit_script_unit
++from lib.speech.narration_delivery import canonical_narration_text, character_tts_claim, character_tts_settings
++from lib.speech.speech_composition import SpeechMode, SpeechPreparation, admit_script_unit
+ from lib.video_runtime.resolution import read_video_request_facts
+ from server.http.auth import CurrentUser
+ from server.http.i18n import Translator
+@@ -120,7 +122,8 @@ class GenerateTtsRequest(BaseModel):
+ 
+ class GenerateVoiceSampleRequest(BaseModel):
+     text: str
+-    voice: str
++    voice: str = ""
++    description: str = Field(default="", max_length=2000)
+ 
+ 
+ class ConfirmVoiceSampleRequest(BaseModel):
+@@ -351,24 +354,36 @@ async def _require_audio_provider_configured(project: dict) -> str:
+     return resolved.provider_id
+ 
+ 
+-async def _require_project_tts(project: dict) -> TtsSynthesisSettings:
++async def _require_project_tts(
++    project_path: Path, project: dict, preparation: SpeechPreparation
++) -> tuple[TtsSynthesisSettings, dict[str, str]]:
+     """冻结当前项目生效的旁白执行组，单条与批量入队共用。"""
+ 
+     try:
+         from lib.db import async_session_factory
+ 
+-        return await ConfigResolver(async_session_factory).resolve_tts_synthesis_settings(project)
++        settings = character_tts_settings(project, preparation)
++        claim = await asyncio.to_thread(character_tts_claim, project_path, project, preparation)
++        settings = await ConfigResolver(async_session_factory).resolve_tts_synthesis_settings(
++            {**project, **tts_group_fields(settings)}
++        )
++        return settings, claim
+     except NarrationConfigError as exc:
+         raise BadRequestError(exc.code) from exc
+ 
+ 
+-def _tts_spec(segment_id: str, script_file: str, settings: TtsSynthesisSettings) -> TaskSpec:
++def _tts_spec(
++    segment_id: str,
++    script_file: str,
++    settings: TtsSynthesisSettings,
++    claim: dict[str, str],
++) -> TaskSpec:
+     spec = TaskSpec.from_request(
+         task_type="tts",
+         media_type="audio",
+         resource_id=segment_id,
+         script_file=script_file,
+-        extra_payload={"tts_settings": tts_group_fields(settings)},
++        extra_payload={"tts_settings": tts_group_fields(settings), "tts_voice_claim": claim},
+     )
+     spec.advisory_provider_id = settings.provider_id
+     return spec
+@@ -384,7 +399,7 @@ async def generate_tts(
+ ):
+     """显式提交一个 narrator-owned unit 的旁白配音任务。"""
+ 
+-    def _sync() -> tuple[dict, dict]:
++    def _sync() -> tuple[Path, dict, SpeechPreparation]:
+         pm_local = get_project_manager()
+         _project = pm_local.load_project(project_name)
+         script = pm_local.load_script(project_name, req.script_file)
+@@ -402,17 +417,17 @@ async def generate_tts(
+             raise HTTPException(status_code=409, detail=admission.to_dict())
+         if admission.mode is not SpeechMode.NARRATOR_VOICEOVER or not narration_text:
+             raise BadRequestError("tts_not_applicable", segment_id=segment_id)
+-        return _project, item
++        return pm_local.get_project_path(project_name), _project, admission.preparation
+ 
+-    project, _segment = await run_sync_transaction(_sync)
++    project_path, project, preparation = await run_sync_transaction(_sync)
+ 
+-    settings = await _require_project_tts(project)
++    settings, claim = await _require_project_tts(project_path, project, preparation)
+ 
+     result = await submit_web_task(
+         get_generation_queue(),
+         project_name,
+         user.id,
+-        _tts_spec(segment_id, req.script_file, settings),
++        _tts_spec(segment_id, req.script_file, settings, claim),
+         provider_id=settings.provider_id,
+     )
+     return {
+@@ -434,14 +449,15 @@ async def generate_tts_batch(
+ ):
+     """批量提交旁白配音任务：只入队缺少 narration_audio 的 narrator-owned 单元。"""
+ 
+-    def _sync() -> tuple[dict, list[str]]:
++    def _sync() -> tuple[Path, dict, dict[str, SpeechPreparation]]:
+         pm_local = get_project_manager()
+         _project = pm_local.load_project(project_name)
+         script = pm_local.load_script(project_name, req.script_file)
+         items, id_field, kind = resolve_items(script)
+         episode = _resolve_request_artifact_episode(_project, script, req.script_file)
+-        currency = active_artifact_currency_resolver(pm_local.get_project_path(project_name), _project)
+-        missing: list[str] = []
++        project_path = pm_local.get_project_path(project_name)
++        currency = active_artifact_currency_resolver(project_path, _project)
++        missing: dict[str, SpeechPreparation] = {}
+         for item in items:
+             admission = admit_script_unit(kind, item)
+             if not admission.allowed or admission.mode is not SpeechMode.NARRATOR_VOICEOVER:
+@@ -454,13 +470,14 @@ async def generate_tts_batch(
+                 ArtifactKey.episode_audio(episode, str(seg_id)),
+                 get_generated_assets(item).get("narration_audio"),
+             ):
+-                missing.append(str(seg_id))
+-        return _project, missing
++                missing[str(seg_id)] = admission.preparation
++        return project_path, _project, missing
+ 
+-    project, missing_ids = await run_sync_transaction(_sync)
+-    settings = await _require_project_tts(project)
++    project_path, project, missing = await run_sync_transaction(_sync)
++    if uses_native_drama_audio(project):
++        raise BadRequestError("native_drama_tts_disabled")
+ 
+-    if not missing_ids:
++    if not missing:
+         return {
+             "success": True,
+             "task_ids": [],
+@@ -469,21 +486,44 @@ async def generate_tts_batch(
+             "message": _t("tts_batch_none_missing"),
+         }
+ 
++    specs: list[TaskSpec] = []
++    blocked: dict[str, str] = {}
++    for seg_id, preparation in missing.items():
++        try:
++            settings, claim = await _require_project_tts(project_path, project, preparation)
++        except BadRequestError as exc:
++            blocked[seg_id] = exc.code
++            continue
++        specs.append(_tts_spec(seg_id, req.script_file, settings, claim))
++
++    if not specs:
++        detail = "; ".join(f"{seg_id}: {_t(code)}" for seg_id, code in blocked.items())
++        return {
++            "success": False,
++            "task_ids": [],
++            "task_ids_by_segment": {},
++            "blocked": blocked,
++            "deduped": False,
++            "message": detail or _t("tts_batch_blocked"),
++        }
++
+     batch = await submit_web_tasks(
+         get_generation_queue(),
+         project_name,
+         user.id,
+-        [_tts_spec(seg_id, req.script_file, settings) for seg_id in missing_ids],
++        specs,
+     )
+     task_ids_by_segment = {m.unit_id: m.task_id for m in batch.members if m.task_id}
+     task_ids = list(task_ids_by_segment.values())
+     failures = [f"{m.unit_id} · {_t(m.problem.code)}" for m in batch.members if m.problem]
++    failures.extend(f"{seg_id} · {_t(code)}" for seg_id, code in blocked.items())
+     messages = [_t("tts_batch_submitted", count=len(task_ids))] if task_ids else []
+     return {
+         "success": not failures,
+         "generation_batch": batch,
+         "task_ids": task_ids,
+         "task_ids_by_segment": task_ids_by_segment,
++        "blocked": blocked,
+         "deduped": bool(task_ids) and all(m.deduped for m in batch.members),
+         "message": "\n".join([*messages, *failures]),
+     }
+@@ -535,12 +575,17 @@ async def generate_character_voice_sample(
+     """
+     text = req.text.strip()
+     voice = req.voice.strip()
++    description = req.description.strip()
+     if not text:
+         raise BadRequestError("prompt_text_empty")
+-    if len(text) > VOICE_SAMPLE_TEXT_MAX_LENGTH:
++    if not description and len(text) > VOICE_SAMPLE_TEXT_MAX_LENGTH:
+         raise BadRequestError("voice_sample_text_too_long", max_length=VOICE_SAMPLE_TEXT_MAX_LENGTH)
+-    if not voice:
++    if description and len(text) > 500:
++        raise BadRequestError("voice_sample_text_too_long", max_length=500)
++    if not voice and not description:
+         raise BadRequestError("voice_sample_voice_required")
++    if voice and description:
++        raise BadRequestError("voice_design_input_invalid")
+ 
+     def _sync() -> tuple[dict, str]:
+         pm_local = get_project_manager()
+@@ -554,14 +599,29 @@ async def generate_character_voice_sample(
+         return project, char_name
+ 
+     project, char_name = await asyncio.to_thread(_sync)
+-    provider_id = await _require_audio_provider_configured(project)
++    if uses_native_drama_audio(project) and not description:
++        raise BadRequestError("native_drama_tts_disabled")
++    if description:
++        from lib.db import async_session_factory
++        from lib.video_runtime.audio import AudioRuntime
++        from server.services.assets.voice_samples import voice_sample_design_payload
++
++        try:
++            provider_id, extra = await voice_sample_design_payload(
++                AudioRuntime(ConfigResolver(async_session_factory)), project, description
++            )
++        except ValueError as exc:
++            raise BadRequestError("voice_design_model_unavailable") from exc
++    else:
++        provider_id = await _require_audio_provider_configured(project)
++        extra = {"voice": voice}
+ 
+     spec = TaskSpec.from_request(
+         task_type="voice_sample",
+         media_type="audio",
+         resource_id=char_name,
+         prompt=text,
+-        extra_payload={"voice": voice},
++        extra_payload=extra,
+         source="webui",
+     )
+     queue = get_generation_queue()
+diff --git a/server/routers/projects/presentations.py b/server/routers/projects/presentations.py
+index 118e96fd5..fb9784602 100644
+--- a/server/routers/projects/presentations.py
++++ b/server/routers/projects/presentations.py
+@@ -93,4 +93,29 @@ async def get_presentation(
+     return result.to_dict()
+ 
+ 
++@router.post("/projects/{project_name}/presentations/{resource_type}/{resource_id}/realign")
++async def realign_presentation_subtitles(
++    project_name: str,
++    resource_type: ResourceType,
++    resource_id: str,
++    read_model: PresentationReadModelDep,
++    variant: Variant = "post_production",
++    video_version: int | None = Query(None, ge=1),
++    audio_version: int | None = Query(None, ge=1),
++):
++    try:
++        result = await read_model.materialize_unit(
++            project_name=project_name,
++            resource_type=resource_type,
++            resource_id=resource_id,
++            variant=variant,
++            video_version=video_version,
++            audio_version=audio_version,
++            force_realign=True,
++        )
++    except PresentationUnavailableError as exc:
++        raise ApiError("presentation_unavailable", status_code=422) from exc
++    return result.to_dict()
++
++
+ __all__ = ["get_presentation_bundle_service", "get_presentation_read_model", "router"]
+diff --git a/server/routers/projects/projects.py b/server/routers/projects/projects.py
+index 94f724b5f..c87849912 100644
+--- a/server/routers/projects/projects.py
++++ b/server/routers/projects/projects.py
+@@ -254,7 +254,7 @@ async def create_project(
+                     )
+                 style_prompt = resolve_template_prompt(req.style_template_id)
+ 
+-            content_mode = req.content_mode or "narration"
++            content_mode = req.content_mode or ("drama" if req.generation_mode is None else "narration")
+             if content_mode == "ad":
+                 if req.default_duration is not None:
+                     raise HTTPException(status_code=400, detail=_t("ad_no_default_duration"))
+@@ -288,20 +288,22 @@ async def create_project(
+             extras.update(normalized_reasoning)
+             if req.model_settings is not None:
+                 extras["model_settings"] = req.model_settings
+-            extras["generation_mode"] = req.generation_mode
++            extras["generation_mode"] = req.generation_mode or (
++                "reference_video" if content_mode == "drama" else "storyboard"
++            )
+             extras["grid_storyboard"] = req.grid_storyboard
+             if speech_rate is not None:
+                 extras[SPEECH_RATE_FIELD] = speech_rate
+             try:
+                 with (
+-                    manager.creating_project(project_name, content_mode=req.content_mode or "narration", publish=False),
++                    manager.creating_project(project_name, content_mode=content_mode, publish=False),
+                     project_change_source("webui"),
+                 ):
+                     project = manager.create_project_metadata(
+                         project_name,
+                         title or manual_name,
+                         style_prompt,
+-                        req.content_mode,
++                        content_mode,
+                         aspect_ratio=req.aspect_ratio,
+                         default_duration=req.default_duration,
+                         episode_target_duration=episode_target_duration,
+diff --git a/server/routers/projects/schemas.py b/server/routers/projects/schemas.py
+index 8c3d58c1e..bd054e18c 100644
+--- a/server/routers/projects/schemas.py
++++ b/server/routers/projects/schemas.py
+@@ -89,16 +89,17 @@ class CreateProjectRequest(BaseModel):
+     name: str | None = None
+     title: str | None = None
+     style: str | None = ""
+-    content_mode: ContentMode | None = "narration"
++    content_mode: ContentMode | None = None
+     aspect_ratio: str | None = "9:16"
+     default_duration: int | None = None
+     episode_target_duration: int | None = None
+     target_duration: int | None = Field(default=None, gt=0)
+     brief: str | None = None
+-    generation_mode: Literal["storyboard", "reference_video"]
++    generation_mode: Literal["storyboard", "reference_video"] | None = None
+     grid_storyboard: bool = False
+     speech_rate_units_per_second: SpeechRateOverride = None
+     style_template_id: str | None = None
++    voice_design_backend: str | None = None
+     video_backend: str | None = None
+     video_provider_i2v: str | None = None
+     video_provider_r2v: str | None = None
+@@ -149,6 +150,7 @@ class UpdateProjectRequest(BaseModel):
+     episode_target_duration: PatchDuration = None
+     target_duration: PatchDuration = Field(default=None, gt=0)
+     grid_storyboard: bool | None = None
++    voice_design_backend: str | None = None
+     video_backend: str | None = None
+     video_provider_i2v: str | None = None
+     video_provider_r2v: str | None = None
+diff --git a/server/services/assets/asset_sheets.py b/server/services/assets/asset_sheets.py
+index 0be2c0d76..012a540bf 100644
+--- a/server/services/assets/asset_sheets.py
++++ b/server/services/assets/asset_sheets.py
+@@ -125,6 +125,26 @@ async def get_asset_sheet_status(
+         for row in scoped_rows:
+             row["generating"] = row["unit_id"] in generating
+ 
++        voice_gaps = [
++            row
++            for row in scoped_rows
++            if row.get("voice_required") and row.get("voice_status") == "missing" and row["derivative"] is None
++        ]
++        recent_voice_tasks = await asyncio.gather(
++            *(
++                services.queue.list_tasks(
++                    project_name=scope.project_name, task_type="voice_sample", resource_id=row["name"], page_size=1
++                )
++                for row in voice_gaps
++            )
++        )
++        for row, page in zip(voice_gaps, recent_voice_tasks, strict=True):
++            if items := page["items"]:
++                task = items[0]
++                status = task["status"]
++                row["voice_status"] = "pending_confirmation" if status == "succeeded" else status
++                row["voice_sample_task_id"] = task["task_id"]
++
+         summary = AssetSheetStatusSummary(
+             total=len(scoped_rows),
+             current=sum(1 for r in scoped_rows if r["status"] == "current"),
+@@ -135,7 +155,13 @@ async def get_asset_sheet_status(
+             description_missing=sum(1 for r in scoped_rows if r["description_missing"]),
+         )
+         returned_rows = (
+-            [r for r in scoped_rows if r["status"] in {"missing", "blocked"} or r["generating"]]
++            [
++                r
++                for r in scoped_rows
++                if r["status"] in {"missing", "blocked"}
++                or r["generating"]
++                or (r.get("voice_required") and r.get("voice_status") != "ready" and r["derivative"] is None)
++            ]
+             if value.only_pending
+             else scoped_rows
+         )
+diff --git a/server/services/assets/voice_samples.py b/server/services/assets/voice_samples.py
+index 50c035f41..038a13f93 100644
+--- a/server/services/assets/voice_samples.py
++++ b/server/services/assets/voice_samples.py
+@@ -25,6 +25,7 @@ from lib.infra.path_safety import safe_exists, safe_join
+ from lib.project.asset_types import resolve_asset_key, validate_asset_name
+ from lib.project.project_change_hints import build_change_label, emit_project_change_batch, project_change_source
+ from lib.project.project_manager import ProjectManager
++from lib.speech.character_voice import uses_native_drama_audio
+ from lib.video_runtime.audio import AudioRuntime
+ from server.services.runtime import (
+     CallerContext,
+@@ -40,17 +41,26 @@ from server.services.runtime import (
+ VOICE_SAMPLE_TEXT_MAX_LENGTH = 200
+ 
+ 
++async def voice_sample_design_payload(runtime: AudioRuntime, project: dict, description: str) -> tuple[str, dict]:
++    target = await runtime.resolve_voice_design(project)
++    return target.provider_id, {
++        "voice_design_prompt": description,
++        "voice_design_backend": f"{target.provider_id}/{target.model_id}",
++    }
++
++
+ class GenerateCharacterVoiceSampleRequest(BaseModel):
+     model_config = ConfigDict(extra="forbid", frozen=True)
+ 
+     character_name: str = Field(min_length=1, description="目标角色名")
+     voice: str = Field(
+-        min_length=1,
++        default="",
+         description="音色 ID（可先调用 get_model_capabilities(media_type='audio') 查询当前音频模型可用音色）",
+     )
++    description: str = Field(default="", max_length=2000, description="原创音色的自然语言描述")
+     text: str = Field(
+         min_length=1,
+-        max_length=VOICE_SAMPLE_TEXT_MAX_LENGTH,
++        max_length=500,
+         description=f"试听台词文本（1-{VOICE_SAMPLE_TEXT_MAX_LENGTH} 字符）",
+     )
+ 
+@@ -89,15 +99,16 @@ async def generate_character_voice_sample(
+     value = request.value
+     text = value.text.strip()
+     voice = value.voice.strip()
++    description = value.description.strip()
+     if not text:
+         return tool_problem("试听台词文本不能为空", code="prompt_text_empty")
+-    if len(text) > VOICE_SAMPLE_TEXT_MAX_LENGTH:
++    if not description and len(text) > VOICE_SAMPLE_TEXT_MAX_LENGTH:
+         return tool_problem(
+             f"试听台词文本过长（最多 {VOICE_SAMPLE_TEXT_MAX_LENGTH} 字符）",
+             code="voice_sample_text_too_long",
+             params={"max_length": VOICE_SAMPLE_TEXT_MAX_LENGTH},
+         )
+-    if not voice:
++    if not voice and not description:
+         return tool_problem(
+             "音色 ID 不能为空；请先调用 get_model_capabilities(media_type='audio') 查询可用音色",
+             code="voice_sample_voice_required",
+@@ -128,9 +139,18 @@ async def generate_character_voice_sample(
+     except Exception as exc:
+         return tool_error("generate_character_voice_sample", exc)
+ 
++    if uses_native_drama_audio(project) and not description:
++        return tool_problem("本项目由视频模型生成剧情人声，请使用角色参考音频", code="native_drama_tts_disabled")
++
++    if voice and description:
++        return tool_problem("音色设计不接受预设音色", code="voice_design_input_invalid")
+     try:
+-        resolved = await AudioRuntime(services.capabilities).read_identity(project)
+-        provider_id = resolved.provider_id
++        runtime = AudioRuntime(services.capabilities)
++        if description:
++            provider_id, extra = await voice_sample_design_payload(runtime, project, description)
++        else:
++            provider_id = (await runtime.read_identity(project)).provider_id
++            extra = {"voice": voice}
+     except ModelNotInCatalogError as exc:
+         return ToolOutcome(problem=model_not_in_catalog_problem(exc))
+     except NoAvailableProviderError:
+@@ -139,6 +159,8 @@ async def generate_character_voice_sample(
+             code="audio_default_model_not_set",
+         )
+     except ValueError:
++        if description:
++            return tool_problem("未配置可用的音色设计模型", code="voice_design_model_unavailable")
+         return tool_problem(
+             "未配置可用的音频供应商，无法生成角色声音样例",
+             code="audio_provider_not_configured",
+@@ -152,7 +174,7 @@ async def generate_character_voice_sample(
+             media_type="audio",
+             resource_id=char_name,
+             prompt=text,
+-            extra_payload={"voice": voice},
++            extra_payload=extra,
+             source="agent",
+         )
+         enqueued = await services.queue.enqueue_task(
+diff --git a/server/services/media/narration_audio.py b/server/services/media/narration_audio.py
+index 309dcea6c..3edd6e5bb 100644
+--- a/server/services/media/narration_audio.py
++++ b/server/services/media/narration_audio.py
+@@ -7,6 +7,7 @@ missing-only 选择只服务于用户显式要求生成旁白配音的这个入
+ """
+ 
+ import asyncio
++from pathlib import Path
+ from typing import Any
+ 
+ from pydantic import BaseModel, ConfigDict, Field
+@@ -17,14 +18,11 @@ from lib.artifacts.artifact_activation import (
+     active_artifact_currency_resolver,
+     resolve_artifact_episode,
+ )
+-from lib.artifacts.artifact_manifest import ArtifactKey
+ from lib.catalog.errors import ModelNotInCatalogError
+ from lib.generation.generation_queue_client import TaskSpec
+ from lib.generation.generation_result import (
+     GenerationAction,
+-    GenerationCandidate,
+     GenerationProblem,
+-    GenerationProblemCode,
+     GenerationResultBuilder,
+     GenerationSelection,
+     normalize_requested_ids,
+@@ -36,11 +34,12 @@ from lib.infra.api_errors import UnprocessableError
+ from lib.infra.async_thread import run_sync_transaction
+ from lib.project.resource_paths import resource_relative_path
+ from lib.script.script_editor import resolve_items
+-from lib.script.script_models import get_generated_assets, resolve_content_mode
++from lib.script.script_models import resolve_content_mode
+ from lib.script.script_skeleton import ensure_route_skeleton
+ from lib.speech.narration_config import NarrationConfigError, tts_group_fields
+-from lib.speech.narration_delivery import canonical_narration_text
+-from lib.speech.speech_composition import SpeechAdmission, SpeechMode, admit_script_unit
++from lib.speech.narration_delivery import character_tts_claim, character_tts_settings
++from lib.speech.speech_composition import admit_script_unit
++from dramaflow.speech.narration_admission import narration_candidates
+ from server.services.media.batch_submission import (
+     GenerationToolValue,
+     generation_batch_submission_outcome,
+@@ -55,91 +54,19 @@ from server.services.runtime import (
+     Services,
+     ToolOutcome,
+     ToolRequest,
+-    model_not_in_catalog_problem,
+     tool_error,
+-    tool_problem,
+ )
+ 
+ _OPERATION = "generate_narration_audio"
+ 
+-_NARRATION_CONFIG_DETAILS = {
+-    "narration_delivery_post_production": (
+-        "项目的旁白交付方式是后期配音，ArcReel 不为它生成旁白配音；用户要 TTS 配音时请其在项目设置里改为 TTS 配音"
+-    ),
+-    "narration_tts_model_required": "项目选了 TTS 配音但没有 TTS 模型，请用户在项目设置里选择 TTS 模型",
+-    "narration_tts_voice_required": "项目选了 TTS 配音但没有旁白音色，请用户在项目设置里填写音色",
+-    "narration_tts_speed_invalid": "项目的配音语速无效，请用户在项目设置里改正或清空",
+-}
+-
+-
+-def _tts_admission_problem(admission: SpeechAdmission) -> GenerationProblem | None:
+-    """Classify why one unit cannot receive narrator TTS, if it cannot."""
+-
+-    if not admission.allowed:
+-        first = admission.problems[0]
+-        return GenerationProblem(
+-            code=first.code.value,
+-            detail=f"unit {admission.unit_id} 发声准入未通过：{first.reason.value}",
+-            action=(
+-                GenerationAction.REPLAN_UNIT if first.action.value == "replan_unit" else GenerationAction.FIX_INPUT
+-            ),
+-            params={"speech_action": first.action.value},
+-        )
+-    if admission.mode is not SpeechMode.NARRATOR_VOICEOVER:
+-        return GenerationProblem(
+-            code="tts_not_applicable",
+-            detail=f"unit {admission.unit_id} 的发声不属于叙述旁白，不产出 TTS",
+-            action=GenerationAction.NONE,
+-        )
+-    if not canonical_narration_text(admission.preparation):
+-        return GenerationProblem(
+-            code=GenerationProblemCode.UNIT_REQUEST_INVALID,
+-            detail=f"unit {admission.unit_id} 没有可合成的旁白文本",
+-            action=GenerationAction.FIX_INPUT,
+-        )
+-    return None
+-
+-
+-def _candidates(
+-    items: list[dict[str, Any]],
+-    id_field: str,
+-    kind: str,
+-    *,
+-    episode: int,
+-    resolver: ArtifactCurrencyResolver,
+-    explicit: bool,
+-) -> tuple[list[GenerationCandidate], dict[str, GenerationProblem]]:
+-    """Build the addressable TTS units plus the reasons some cannot be generated.
+-
+-    Units whose speech is not narrator-owned are candidates only when the caller
+-    named them: a missing-only sweep must not present them as gaps.
+-    """
+-
+-    candidates: list[GenerationCandidate] = []
+-    problems: dict[str, GenerationProblem] = {}
+-    for item in items:
+-        resource_id = item.get(id_field)
+-        if not isinstance(resource_id, str) or not resource_id:
+-            continue
+-        problem = _tts_admission_problem(admit_script_unit(kind, item))
+-        if problem is not None:
+-            if not explicit:
+-                continue
+-            problems[resource_id] = problem
+-        candidates.append(
+-            GenerationCandidate(
+-                unit_id=resource_id,
+-                artifact_key=ArtifactKey.episode_audio(episode, resource_id),
+-                artifact_path=get_generated_assets(item).get("narration_audio"),
+-            )
+-        )
+-    return candidates, problems
+-
+ 
+ class GenerateNarrationAudioRequest(BaseModel):
+     model_config = ConfigDict(extra="forbid", frozen=True)
+ 
+     script: ScriptFilename = Field(description="剧本纯文件名（不含目录），如 episode_1.json")
++    reuse_existing: bool = Field(
++        default=False, strict=True, description="When naming units, keep existing usable assets."
++    )
+     segment_ids: RequestedIds | SkipJsonSchema[None] = Field(
+         default=None,
+         description="当前剧本骨架的单元 ID 列表；省略则只选缺旁白配音的 narrator 单元",
+@@ -156,21 +83,14 @@ async def generate_narration_audio(
+         script_filename = request.value.script
+         segment_ids = normalize_requested_ids(request.value.segment_ids, field="segment_ids")
+ 
+-        def load_inputs() -> tuple[dict[str, Any], dict[str, Any]]:
++        def load_inputs() -> tuple[dict[str, Any], dict[str, Any], Path]:
+             return (
+                 services.projects.load_script(scope.project_name, script_filename),
+                 services.projects.load_project(scope.project_name),
++                services.projects.get_project_path(scope.project_name),
+             )
+ 
+-        script, project = await run_sync_transaction(load_inputs)
+-        try:
+-            settings = await services.capabilities.resolve_tts_synthesis_settings(project)
+-        except NarrationConfigError as exc:
+-            return tool_problem(_NARRATION_CONFIG_DETAILS[exc.code], code=exc.code)
+-        except ModelNotInCatalogError as exc:
+-            return ToolOutcome(problem=model_not_in_catalog_problem(exc))
+-        except UnprocessableError as exc:
+-            return tool_problem(i18n_message(exc.key, "zh", **exc.params), code=exc.key)
++        script, project, project_path = await run_sync_transaction(load_inputs)
+         content_mode = resolve_content_mode(script, project)
+         ensure_route_skeleton(script, content_mode, project.get("generation_mode"))
+         items, id_field, kind = resolve_items(script)
+@@ -186,20 +106,18 @@ async def generate_narration_audio(
+         )
+ 
+         def select_targets() -> tuple[ArtifactCurrencyResolver, GenerationSelection, dict[str, GenerationProblem]]:
+-            resolver = active_artifact_currency_resolver(
+-                services.projects.get_project_path(scope.project_name), project
+-            )
+-            candidates, admission_problems = _candidates(
++            resolver = active_artifact_currency_resolver(project_path, project)
++            candidates, admission_problems = narration_candidates(
+                 items,
+                 id_field,
+                 kind,
+                 episode=episode,
+-                resolver=resolver,
+                 explicit=segment_ids is not None,
+             )
+             selection = select_generation_targets(
+                 candidates=candidates,
+                 requested_ids=segment_ids,
++                reuse_existing=request.value.reuse_existing,
+                 resolver=resolver,
+             )
+             return resolver, selection, admission_problems
+@@ -208,8 +126,40 @@ async def generate_narration_audio(
+         builder = GenerationResultBuilder.from_selection(_OPERATION, selection)
+ 
+         targets = []
++        settings_by_id = {}
++        claims_by_id = {}
++        items_by_id = {item.get(id_field): item for item in items}
+         for state in selection.targets:
+             problem = admission_problems.get(state.unit_id)
++            if problem is None:
++                try:
++                    preparation = admit_script_unit(kind, items_by_id[state.unit_id]).preparation
++                    frozen = character_tts_settings(project, preparation)
++                    claims_by_id[state.unit_id] = await asyncio.to_thread(
++                        character_tts_claim,
++                        project_path,
++                        project,
++                        preparation,
++                    )
++                    settings_by_id[state.unit_id] = await services.capabilities.resolve_tts_synthesis_settings(
++                        {**project, **tts_group_fields(frozen)}
++                    )
++                except NarrationConfigError as exc:
++                    problem = GenerationProblem(
++                        code=exc.code,
++                        detail=i18n_message(exc.code, "zh"),
++                        action=GenerationAction.FIX_INPUT,
++                    )
++                except ModelNotInCatalogError as exc:
++                    problem = GenerationProblem(
++                        code=exc.code, detail=str(exc), action=GenerationAction.CONFIGURE_PROVIDER, params=exc.params
++                    )
++                except UnprocessableError as exc:
++                    problem = GenerationProblem(
++                        code=exc.key,
++                        detail=i18n_message(exc.key, "zh", **exc.params),
++                        action=GenerationAction.FIX_INPUT,
++                    )
+             if problem is not None:
+                 builder.block(
+                     state.unit_id,
+@@ -228,7 +178,10 @@ async def generate_narration_audio(
+                 media_type="audio",
+                 resource_id=state.unit_id,
+                 prompt=None,
+-                extra_payload={"tts_settings": tts_group_fields(settings)},
++                extra_payload={
++                    "tts_settings": tts_group_fields(settings_by_id[state.unit_id]),
++                    "tts_voice_claim": claims_by_id[state.unit_id],
++                },
+                 script_file=script_filename,
+                 unit_id=state.unit_id,
+                 source=caller.source,
+diff --git a/server/services/presentation/presentation_read_model.py b/server/services/presentation/presentation_read_model.py
+index c6ec892cc..eb2f5d8ff 100644
+--- a/server/services/presentation/presentation_read_model.py
++++ b/server/services/presentation/presentation_read_model.py
+@@ -1,6 +1,7 @@
+ """Project/version adapter for the unified speech presentation read model."""
+ 
+ import asyncio
++import logging
+ from collections.abc import Awaitable, Callable, Mapping
+ from dataclasses import dataclass, replace
+ from pathlib import Path
+@@ -14,6 +15,7 @@ from lib.artifacts.artifact_manifest import (
+     ProjectArtifactManifestAdapter,
+ )
+ from lib.artifacts.artifact_version_provenance import is_uploaded_video_version, uploaded_video_version_basis
++from lib.artifacts.media_artifact_currency import build_current_audio_artifact_basis
+ from lib.artifacts.version_manager import UnmanagedSnapshotPathError, VersionManager
+ from lib.generation.generation_admission import generation_admission_lock
+ from lib.infra.async_thread import run_sync_transaction
+@@ -28,24 +30,30 @@ from lib.speech.audio_utils import probe_existing_media_duration_seconds, probe_
+ from lib.speech.narration_delivery import (
+     POST_PRODUCTION,
+     USE_TTS,
+-    build_narration_audio_basis,
+ )
+ from lib.speech.speech_artifact_provenance import RenditionVariant, SelectedMediaEvidence, media_content_digest
+-from lib.speech.speech_composition import SpeechMode, admit_script_unit
++from lib.speech.speech_composition import SpeechMode, SpeechPreparation, admit_script_unit
+ from lib.speech.speech_presentation import (
++    MICROSECONDS_PER_SECOND,
+     MediaCurrency,
+     MediaSelection,
+     PresentationMedia,
++    RecordedSpeechTiming,
+     SpeechPresentation,
+     materialize_speech_presentation,
+     presentation_artifact_paths,
+ )
++from dramaflow.speech.alignment_service import (
++    schedule_unit_subtitle_alignment,
++    select_speech_timing as _selected_speech_timing,
++)
+ from server.services.currency.artifact_version_restore import (
+     TypedMediaRestoreTarget,
+     parse_typed_media_version_record,
+ )
+ from server.services.currency.video_artifact_currency import build_current_video_artifact_basis
+ 
++logger = logging.getLogger(__name__)
+ DurationProbe = Callable[[Path], Awaitable[float | None]]
+ ContentDigest = Callable[[Path], str]
+ 
+@@ -137,6 +145,7 @@ class PresentationReadModelService:
+         variant: RenditionVariant,
+         video_version: int | None = None,
+         audio_version: int | None = None,
++        force_realign: bool = False,
+     ) -> MaterializedPresentation:
+         for attempt in range(2):
+             async with generation_admission_lock(
+@@ -152,6 +161,7 @@ class PresentationReadModelService:
+                         variant=variant,
+                         video_version=video_version,
+                         audio_version=audio_version,
++                        force_realign=force_realign,
+                     )
+                 except _PresentationSelectionChanged:
+                     if attempt > 0:
+@@ -170,6 +180,7 @@ class PresentationReadModelService:
+         video_version: int | None = None,
+         audio_version: int | None = None,
+         episode_snapshot: _EpisodeSnapshot | None = None,
++        force_realign: bool = False,
+     ) -> MaterializedPresentation:
+         if resource_type not in {"videos", "reference_videos"}:
+             raise PresentationUnavailableError(f"unsupported presentation resource type: {resource_type!r}")
+@@ -243,10 +254,15 @@ class PresentationReadModelService:
+                 raise PresentationUnavailableError("narration audio lacks typed presentation provenance")
+             if selected_audio.target.episode != selected_video.target.episode:
+                 raise PresentationUnavailableError("video and narration audio belong to different episodes")
+-            audio_currency = self._audio_currency(
+-                preparation=admission.preparation,
+-                selected=selected_audio,
++            current_audio_basis = await asyncio.to_thread(
++                build_current_audio_artifact_basis,
++                project_path=project_path,
++                project=project,
++                item=item,
++                skeleton_kind=kind,
++                version_record=selected_audio.record,
+             )
++            audio_currency: MediaCurrency = "current" if current_audio_basis == selected_audio.target.basis else "stale"
+             audio_content_digest = await asyncio.to_thread(
+                 self._require_current_manifest_selection,
+                 project_path=project_path,
+@@ -262,13 +278,46 @@ class PresentationReadModelService:
+             )
+ 
+         try:
+-            presentation = materialize_speech_presentation(
+-                admission.preparation,
+-                variant=variant,
+-                video=video_media,
+-                narration_audio=audio_media,
+-                provider_audio_enabled=provider_audio_enabled,
+-            )
++            timing_media = audio_media
++            if timing_media is None and provider_audio_enabled and admission.mode is SpeechMode.CHARACTER_SPEECH:
++                timing_media = video_media
++            timing: RecordedSpeechTiming | None = None
++            alignment_needs_check = False
++            if timing_media is not None:
++                timing, alignment_needs_check = await _selected_speech_timing(
++                    project_path,
++                    (selected_audio or selected_video).path,
++                    timing_media.evidence,
++                    admission.preparation,
++                    force_realign=force_realign,
++                )
++            try:
++                presentation = materialize_speech_presentation(
++                    admission.preparation,
++                    variant=variant,
++                    video=video_media,
++                    narration_audio=audio_media,
++                    provider_audio_enabled=provider_audio_enabled,
++                    timing=timing,
++                    alignment_needs_check=alignment_needs_check,
++                )
++            except ValueError:
++                if timing is None:
++                    raise
++                logger.warning(
++                    "aligned subtitles rejected during materialization; falling back to mechanical timing for %s",
++                    resource_id,
++                    exc_info=True,
++                )
++                presentation = materialize_speech_presentation(
++                    admission.preparation,
++                    variant=variant,
++                    video=video_media,
++                    narration_audio=audio_media,
++                    provider_audio_enabled=provider_audio_enabled,
++                    timing=None,
++                    alignment_needs_check=True,
++                )
+         except (TypeError, ValueError) as exc:
+             raise PresentationUnavailableError("selected media cannot form the requested presentation") from exc
+         result = MaterializedPresentation(
+@@ -592,17 +641,6 @@ class PresentationReadModelService:
+         )
+         return "current" if current == selected.target.basis else "stale"
+ 
+-    @staticmethod
+-    def _audio_currency(
+-        *,
+-        preparation: Any,
+-        selected: _SelectedVersion,
+-    ) -> MediaCurrency:
+-        if selected.target is None:
+-            raise PresentationUnavailableError("audio currency requires typed presentation provenance")
+-        expected = ArtifactBasisDescriptor.from_basis(build_narration_audio_basis(preparation))
+-        return "current" if expected == selected.target.basis else "stale"
+-
+     async def _materialize_media(
+         self,
+         selected: _SelectedVersion,
+@@ -816,4 +854,5 @@ __all__ = [
+     "PresentationUnavailableError",
+     "is_presentation_version_available",
+     "presentation_artifact_paths",
++    "schedule_unit_subtitle_alignment",
+ ]
+diff --git a/server/services/project/project_settings_patch.py b/server/services/project/project_settings_patch.py
+index ce179201b..c33bd7a81 100644
+--- a/server/services/project/project_settings_patch.py
++++ b/server/services/project/project_settings_patch.py
+@@ -44,6 +44,7 @@ from lib.speech.speech_rate import (
+     SPEECH_RATE_FIELD,
+     is_valid_speech_rate,
+ )
++from lib.video_runtime.audio import AudioRuntime
+ from server.services.project.backend_validation import validate_backend_value, validate_text_tier_reasoning_efforts
+ from server.services.project.narration_settings import apply_project_tts_patch
+ from server.services.project.style_reference import invalidate_pending_style_upload, is_style_reference_path
+@@ -51,6 +52,7 @@ from server.services.project.style_reference import invalidate_pending_style_upl
+ logger = logging.getLogger(__name__)
+ 
+ PROJECT_BACKEND_FIELDS = (
++    "voice_design_backend",
+     "video_backend",
+     "video_provider_i2v",
+     "video_provider_r2v",
+@@ -306,6 +308,11 @@ def apply_project_settings_patch_sync(
+                 value = patch[field]
+                 if value:
+                     validate_backend_value(value, field)
++                    if field == "voice_design_backend":
++                        try:
++                            bridge.run(AudioRuntime(resolver).resolve_voice_design(pinned=value))
++                        except ValueError as exc:
++                            raise UnprocessableError("voice_design_model_unavailable") from exc
+                     project[field] = value
+                 else:
+                     project.pop(field, None)
+diff --git a/server/services/tasks/generation_context.py b/server/services/tasks/generation_context.py
+index a3b6ba45b..e057f1562 100644
+--- a/server/services/tasks/generation_context.py
++++ b/server/services/tasks/generation_context.py
+@@ -195,7 +195,9 @@ class SubmittedVideoLaneRequest:
+ 
+ @dataclass(frozen=True)
+ class AudioLaneRequest:
+-    """声明当前任务需要 audio lane（旁白配音）。"""
++    """Select the existing audio lane and an optional pinned design model."""
++
++    voice_design_backend: str | None = None
+ 
+ 
+ @dataclass(frozen=True)
+@@ -418,7 +420,12 @@ async def resolve_generation_context(
+             )
+ 
+         if audio is not None:
+-            audio_target = await AudioRuntime(r, capture_generation=lambda: generation).resolve(project, payload)
++            audio_runtime = AudioRuntime(r, capture_generation=lambda: generation)
++            audio_target = (
++                await audio_runtime.resolve_voice_design(pinned=audio.voice_design_backend)
++                if audio.voice_design_backend is not None
++                else await audio_runtime.resolve(project, payload)
++            )
+             audio_backend = await _audio_backend_for_target(audio_target)
+             audio_result = AudioLaneResult(
+                 provider_model=ProviderModel(audio_target.provider_id, audio_target.model_id),
+diff --git a/server/services/tasks/generation_tasks.py b/server/services/tasks/generation_tasks.py
+index d928046b3..527dfa4f5 100644
+--- a/server/services/tasks/generation_tasks.py
++++ b/server/services/tasks/generation_tasks.py
+@@ -119,20 +119,22 @@ from lib.speech.audio_utils import (
+     probe_audio_duration_seconds,
+     probe_existing_audio_duration_seconds,
+ )
++from lib.speech.character_voice import uses_native_drama_audio
+ from lib.speech.narration_config import (
+     USE_TTS,
+     NarrationConfigError,
+     project_narration_delivery,
+-    require_project_tts_generation,
+     tts_group_fields,
+ )
+ from lib.speech.narration_delivery import (
+     build_narration_audio_basis,
+     canonical_narration_text,
++    character_tts_claim,
++    character_tts_settings,
+     register_narration_audio_transactionally,
+ )
+ from lib.speech.speech_artifact_provenance import build_video_duration_basis
+-from lib.speech.speech_composition import SpeechAdmissionError, admit_script_unit
++from lib.speech.speech_composition import SpeechAdmissionError, SpeechPreparation, admit_script_unit
+ from server.services.admission.reference_admission import input_refusal_error
+ from server.services.currency.video_artifact_currency import (
+     VideoArtifactCommitter,
+@@ -573,57 +575,60 @@ async def execute_tts_task(
+ ) -> dict[str, Any]:
+     """为一个 narrator-owned script unit 合成独立旁白配音。"""
+     script_file = payload.get("script_file")
+-
+-    def _prepare() -> tuple[dict, Path, str, Any | None, int | None, bool, tuple[ArtifactInputClaim, ...]]:
++    if not isinstance(script_file, str) or not script_file:
++        if payload.get("text") or payload.get("prompt"):
++            project = await run_sync_transaction(get_project_manager().load_project, project_name)
++            if uses_native_drama_audio(project):
++                raise NarrationConfigError("native_drama_tts_disabled")
++            raise NarrationConfigError("character_tts_binding_required")
++        raise ValueError("tts task 需要 payload.script_file")
++
++    def _prepare() -> tuple[dict, Path, str, SpeechPreparation, int, bool, tuple[ArtifactInputClaim, ...], dict[str, str]]:
+         pm = get_project_manager()
+         current_project = pm.load_project(project_name)
+         reference_video_route = is_reference_video_project(current_project)
+         project_path = pm.get_project_path(project_name)
+-        if script_file:
+-            script = pm.load_script(project_name, script_file)
+-            script_input = resolve_usable_episode_script_input(
+-                project_path=project_path,
+-                project=current_project,
+-                script=script,
+-                script_filename=str(script_file),
+-            )
+-            episode = script_input.episode
+-            items, id_field, kind = _resolve_tts_task_items(
+-                script,
+-                reference_video_route=reference_video_route,
+-            )
+-            item = next(
+-                (
+-                    candidate
+-                    for candidate in items
+-                    if isinstance(candidate, dict) and str(candidate.get(id_field)) == str(resource_id)
+-                ),
+-                None,
+-            )
+-            if item is None:
+-                raise ValueError(f"segment not found: {resource_id}")
+-            admission = admit_script_unit(kind, item)
+-            text = canonical_narration_text(admission.preparation)
+-            if not admission.allowed:
+-                if not text:
+-                    raise ValueError(f"segment {resource_id} 无可合成的旁白文本")
+-                raise SpeechAdmissionError(admission)
++        script = pm.load_script(project_name, script_file)
++        script_input = resolve_usable_episode_script_input(
++            project_path=project_path,
++            project=current_project,
++            script=script,
++            script_filename=str(script_file),
++        )
++        episode = script_input.episode
++        items, id_field, kind = _resolve_tts_task_items(
++            script,
++            reference_video_route=reference_video_route,
++        )
++        item = next(
++            (
++                candidate
++                for candidate in items
++                if isinstance(candidate, dict) and str(candidate.get(id_field)) == str(resource_id)
++            ),
++            None,
++        )
++        if item is None:
++            raise ValueError(f"segment not found: {resource_id}")
++        admission = admit_script_unit(kind, item)
++        text = canonical_narration_text(admission.preparation)
++        if not admission.allowed:
+             if not text:
+                 raise ValueError(f"segment {resource_id} 无可合成的旁白文本")
+-            return (
+-                current_project,
+-                project_path,
+-                text,
+-                admission.preparation,
+-                episode,
+-                reference_video_route,
+-                (script_input.claim,),
+-            )
+-
+-        legacy_text = payload.get("text") or payload.get("prompt")
+-        if not isinstance(legacy_text, str) or not legacy_text.strip():
+-            raise ValueError("tts task 需要 payload.text 或 payload.script_file 之一")
+-        return current_project, project_path, legacy_text.strip(), None, None, reference_video_route, ()
++            raise SpeechAdmissionError(admission)
++        if not text:
++            raise ValueError(f"segment {resource_id} 无可合成的旁白文本")
++        claim = character_tts_claim(project_path, current_project, admission.preparation)
++        return (
++            current_project,
++            project_path,
++            text,
++            admission.preparation,
++            episode,
++            reference_video_route,
++            (script_input.claim,),
++            claim,
++        )
+ 
+     (
+         project,
+@@ -633,16 +638,19 @@ async def execute_tts_task(
+         episode,
+         reference_video_route,
+         formal_input_claims,
++        claim,
+     ) = await run_sync_transaction(_prepare)
+ 
+     from lib.config.resolver import ConfigResolver
+     from lib.db import async_session_factory
+ 
+-    frozen = payload.get("tts_settings")
+-    settings = (
+-        require_project_tts_generation({**frozen, "narration_delivery": project_narration_delivery(project)})
+-        if isinstance(frozen, dict)
+-        else await ConfigResolver(async_session_factory).resolve_tts_synthesis_settings(project, validate_profile=False)
++    expected_claim = payload.get("tts_voice_claim")
++    if isinstance(expected_claim, dict) and expected_claim != claim:
++        raise NarrationConfigError("character_tts_binding_required")
++    bound_settings = character_tts_settings(project, preparation)
++    settings = await ConfigResolver(async_session_factory).resolve_tts_synthesis_settings(
++        {**project, **tts_group_fields(bound_settings)},
++        validate_profile=False,
+     )
+     voice = settings.voice
+     speed = settings.speed
+@@ -658,9 +666,14 @@ async def execute_tts_task(
+         raise NarrationConfigError("narration_tts_model_invalid")
+     generator = ctx.generator
+     parent_version = await asyncio.to_thread(generator.versions.get_current_version, "audio", resource_id)
+-    basis = build_narration_audio_basis(preparation) if preparation is not None else None
++    basis = build_narration_audio_basis(
++        preparation,
++        speaker=claim["speaker"],
++        tts_group=tts_group_fields(settings),
++        voice_clone_digest=claim["voice_clone_digest"],
++    )
+     await get_generation_queue().refresh_running_request(
+-        task_id, project, ctx.audio.provider_model, basis.digest if basis else None
++        task_id, project, ctx.audio.provider_model, basis.digest
+     )
+ 
+     audio_rel = resource_relative_path("audio", resource_id)
+@@ -923,14 +936,28 @@ async def execute_character_voice_sample_task(
+     character_name = validate_asset_name(resource_id)
+     text = payload.get("prompt")
+     voice = payload.get("voice")
++    design = payload.get("voice_design_prompt")
++    design_backend = payload.get("voice_design_backend")
+     if not isinstance(text, str) or not text.strip():
+         raise ValueError("voice sample 任务需要非空 payload.prompt（待合成文本）")
+-    if not isinstance(voice, str) or not voice.strip():
++    if design is not None:
++        if (
++            not isinstance(design, str)
++            or not design.strip()
++            or len(design) > 2000
++            or not isinstance(design_backend, str)
++            or not design_backend
++            or len(text.strip()) > 500
++        ):
++            raise ValueError("invalid Voice Design candidate request")
++    elif not isinstance(voice, str) or not voice.strip() or design_backend is not None:
+         raise ValueError("voice sample 任务需要 payload.voice（音色 id）")
+     if not task_id:
+         raise ValueError("voice sample 任务需要 task_id")
+ 
+     project = await asyncio.to_thread(get_project_manager().load_project, project_name)
++    if uses_native_drama_audio(project) and design is None:
++        raise NarrationConfigError("native_drama_tts_disabled")
+     if resolve_asset_key(project.get("characters"), character_name) is None:
+         raise ValueError(f"character not found: {character_name}")
+     ctx = await resolve_generation_context(
+@@ -938,37 +965,59 @@ async def execute_character_voice_sample_task(
+         payload,
+         project=project,
+         user_id=user_id,
+-        audio=AudioLaneRequest(),
++        audio=AudioLaneRequest(voice_design_backend=design_backend),
+     )
+     ensure_dispatch_provider(claimed_provider_id, ctx.audio.provider_model.provider_id)
+     generator = ctx.generator
+ 
+     await get_generation_queue().refresh_running_request(task_id, project, ctx.audio.provider_model, None)
++    duration: float | None = None
++
++    async def check_design_candidate(path: Path) -> None:
++        nonlocal duration
++        if (await asyncio.to_thread(path.stat)).st_size > AUDIO_REFERENCE_MAX_BYTES:
++            raise ValueError("Voice Design sample exceeds the reference-audio size limit")
++        seconds = await probe_audio_duration_seconds(await asyncio.to_thread(path.read_bytes), ".wav")
++        if seconds is None or not AUDIO_REFERENCE_MIN_SECONDS <= seconds <= AUDIO_REFERENCE_MAX_SECONDS:
++            raise ValueError("Voice Design sample must be a valid 2–10 second recording")
++        duration = seconds
++
+     sample_id = voice_sample_resource_id(character_name, task_id)
+     _, version = await generator.generate_audio_async(
+         text=text.strip(),
+         resource_id=sample_id,
+-        voice=voice.strip(),
++        voice=(voice or "").strip(),
+         speed=None,
+         task_id=task_id,
+         target_resource=("characters", character_name),
++        **(
++            {
++                "voice_design_prompt": design,
++                "before_commit": check_design_candidate,
++                "voice_design_model": design_backend,
++            }
++            if design is not None
++            else {}
++        ),
+     )
+ 
+     audio_rel = resource_relative_path("audio", sample_id)
+ 
+-    def _read_bytes() -> bytes:
+-        return (get_project_manager().get_project_path(project_name) / audio_rel).read_bytes()
++    if design is None:
+ 
+-    content = await asyncio.to_thread(_read_bytes)
+-    if len(content) > AUDIO_REFERENCE_MAX_BYTES:
+-        raise ValueError(f"生成的语音样本超过 {AUDIO_REFERENCE_MAX_BYTES // (1024 * 1024)}MB 限制")
++        def _read_bytes() -> bytes:
++            return (get_project_manager().get_project_path(project_name) / audio_rel).read_bytes()
+ 
+-    duration = await probe_audio_duration_seconds(content, Path(audio_rel).suffix)
+-    if duration is not None and not (AUDIO_REFERENCE_MIN_SECONDS <= duration <= AUDIO_REFERENCE_MAX_SECONDS):
+-        raise ValueError(
+-            f"生成的语音样本时长 {duration:.1f}s 超出 "
+-            f"{AUDIO_REFERENCE_MIN_SECONDS:.0f}-{AUDIO_REFERENCE_MAX_SECONDS:.0f} 秒范围"
+-        )
++        content = await asyncio.to_thread(_read_bytes)
++        if len(content) > AUDIO_REFERENCE_MAX_BYTES:
++            raise ValueError(f"生成的语音样本超过 {AUDIO_REFERENCE_MAX_BYTES // (1024 * 1024)}MB 限制")
++
++        duration = await probe_audio_duration_seconds(content, Path(audio_rel).suffix)
++        if duration is not None and not (AUDIO_REFERENCE_MIN_SECONDS <= duration <= AUDIO_REFERENCE_MAX_SECONDS):
++            raise ValueError(
++                f"生成的语音样本时长 {duration:.1f}s 超出 "
++                f"{AUDIO_REFERENCE_MIN_SECONDS:.0f}-{AUDIO_REFERENCE_MAX_SECONDS:.0f} 秒范围"
++            )
+ 
+     return {
+         "version": version,
+@@ -976,7 +1025,7 @@ async def execute_character_voice_sample_task(
+         "resource_type": "audio",
+         "resource_id": sample_id,
+         "character_name": character_name,
+-        "voice": voice.strip(),
++        "voice": (voice or "").strip(),
+         "duration_seconds": duration,
+     }
+ 
+@@ -1935,4 +1984,13 @@ async def execute_generation_task(task: dict[str, Any], *, claimed_provider_id:
+             resource_id=resource_id,
+             payload=payload,
+         )
++        if task_type in ("video", "reference_video"):
++            from dramaflow.speech.alignment_service import schedule_unit_subtitle_alignment
++
++            schedule_unit_subtitle_alignment(
++                get_project_manager(),
++                project_name=project_name,
++                resource_type="reference_videos" if task_type == "reference_video" else "videos",
++                resource_id=resource_id,
++            )
+         return result
+diff --git a/tests/unit/lib/speech/test_speech_rate.py b/tests/unit/lib/speech/test_speech_rate.py
+index 4d2f01708..4fb9e97d7 100644
+--- a/tests/unit/lib/speech/test_speech_rate.py
++++ b/tests/unit/lib/speech/test_speech_rate.py
+@@ -27,7 +27,7 @@ class TestSpeechRateUnitsPerSecond:
+         assert speech_rate_units_per_second("klingon") == DEFAULT_SPEECH_RATE_UPS
+ 
+     def test_registered_languages_return_positive_rate(self):
+-        assert speech_rate_units_per_second("zh") > 0
++        assert speech_rate_units_per_second("zh") == 7.0
+         assert speech_rate_units_per_second("en") > 0
+         assert speech_rate_units_per_second("vi") > 0
+         assert speech_rate_units_per_second("ru") > 0
+@@ -97,7 +97,7 @@ class TestSpeechRateOverride:
+         assert not is_valid_speech_rate(1e-302)
+         assert not is_valid_speech_rate(1e-308)
+         assert not is_valid_speech_rate(5e-324)
+-        assert estimate_spoken_seconds("你好世界", "zh", 1e-308) == pytest.approx(0.8)
++        assert estimate_spoken_seconds("你好世界", "zh", 1e-308) == pytest.approx(4 / 7)
+ 
+     def test_lower_bound_keeps_downstream_microseconds_within_int64(self):
+         probe_units = 1e6

@@ -1,0 +1,1017 @@
+diff --git a/agent_runtime_profile/.agents/skills/edit-video/SKILL.md b/agent_runtime_profile/.agents/skills/edit-video/SKILL.md
+index 1bad44593..27958a857 100644
+--- a/agent_runtime_profile/.agents/skills/edit-video/SKILL.md
++++ b/agent_runtime_profile/.agents/skills/edit-video/SKILL.md
+@@ -99,3 +99,5 @@ BGM 音频文件由创作者在 Web 端剪辑视图上传；摆放操作随本
+ 1. **核对问题**：以最近读取/提交的 `issues` 为准。有 blocking 问题先列出并暂停提交（`applies_to == "with_narration"` 仅挡带旁白版）；有 warning 问题告知后照常提交（用户要求先修则回到「一轮剪辑」）。
+ 2. **提交**：`narration` 与 `burn_subtitles`（仅成片）按用户要求传参，未提则省略取默认。被拒时按问题码与片段说明改法。
+ 3. **交付**：外部 MCP 宿主提交后须先按 `poll_after_seconds` 轮询 `mcp__arcreel__get_generation_batch` 至 `done: true`（在途任务不得提前交付）。确认终态成功且产物可用后再交付：成片给出下载链接与验收结果（音视频时长与时间线明显不一致时指出）；剪映草稿告知已生成、请在 Web 端下载并填写本机剪映草稿目录。若终态为失败或取消，如实报告状态与可用恢复方式。
++
++短剧共享清权 BGM 选曲（`browse_shared_bgm` / `register_shared_bgm`）与侧链闪避混音规范见 [dramaflow-bgm-scoring](../dramaflow-bgm-scoring/SKILL.md)；接缝核验、实音字幕与 `audit_media.py` 交付审计见 [dramaflow-delivery-qc](../dramaflow-delivery-qc/SKILL.md)。
+diff --git a/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md b/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md
+index b9aaf6e93..bd7b0dc89 100644
+--- a/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md
++++ b/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md
+@@ -66,3 +66,4 @@ description: 为项目的角色、场景、道具、商品及角色衍生生成
+ - **场景**：构图与标志特征突出，光线氛围贴合设定。
+ - **道具**：主体清晰，质感与细节准确。
+ - **商品**：与原图品牌文字、配色、材质、比例与结构一致，不出现手部、模特及其他出镜人物。
++- 短剧人物四视图、场景五视角、道具七视角与角色持久换装衍生规范见 [dramaflow-directing](../dramaflow-directing/SKILL.md)。
+diff --git a/agent_runtime_profile/.agents/skills/generate-narration-audio/SKILL.md b/agent_runtime_profile/.agents/skills/generate-narration-audio/SKILL.md
+index 0dbfd24b6..68ce66613 100644
+--- a/agent_runtime_profile/.agents/skills/generate-narration-audio/SKILL.md
++++ b/agent_runtime_profile/.agents/skills/generate-narration-audio/SKILL.md
+@@ -43,3 +43,4 @@ description: 查询音频能力与可用音色、配置项目 TTS、生成或重
+ - 单条目失败不影响同批其余条目，按每项 `problem.code` 与 `problem.action` 决定重试或修正（见[生成结果契约](../video-workflow/references/generation-results.md)）。
+ - 遇到 `narration_delivery_post_production` 时，告知用户当前为后期配音且不影响视频生成；若用户确认启用应用内 TTS，先经 `patch_project({"settings": {"narration_delivery": "use_tts"}})` 切换后再生成。
+ - 遇到 `narration_tts_*` 配置问题时，先用 `get_model_capabilities({"media_type": "audio"})` 查有效模型与音色，经用户确认后用 `patch_project` 补齐再重试（继续做视频不依赖 TTS）。
++- 剧情参考生视频项目由视频模型原生演绎对白与角色心声，不走独立旁白 TTS；角色参考音频请使用 `generate_character_voice_sample` 传 `description` 与简短试听 `text` 走音色设计模型，详见 [dramaflow-h3-production](../dramaflow-h3-production/SKILL.md)。
+diff --git a/agent_runtime_profile/.agents/skills/generate-script/SKILL.md b/agent_runtime_profile/.agents/skills/generate-script/SKILL.md
+index aef07a5e8..0852db267 100644
+--- a/agent_runtime_profile/.agents/skills/generate-script/SKILL.md
++++ b/agent_runtime_profile/.agents/skills/generate-script/SKILL.md
+@@ -22,3 +22,4 @@ user-invocable: false
+ - 用 `mcp__arcreel__get_episode_script` 传入 `script` 纯文件名（如 `episode_1.json`），取得当前内容、条目 ID 与 `revision`。
+ - 调用 `mcp__arcreel__patch_episode_script`，传入同一 `script`、刚读取的 `base_revision` 与 `operations`。用 `insert` 增写，用 `update` 的点号路径局部修改。保留用户未要求更改的正文、引用与手写提示词。
+ - 操作失败时按 `problems` 定位并修正。版本冲突时重读正式稿，核对并发改动后重新组织操作。提交后按回执报告修改范围与需重新生成的条目。
++- 剧情短剧的整集导演构思、空间调度、表演声音及角色持久换装触发 `derivative` 规范见 [dramaflow-directing](../dramaflow-directing/SKILL.md)。
+diff --git a/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md b/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md
+index 3b333e1ab..abb1753b5 100644
+--- a/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md
++++ b/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md
+@@ -53,3 +53,5 @@ description: 为分镜生成、预览、局部编辑、配置尾帧或回滚分
+ ## 错误处理
+ 
+ 按每项返回的 `problem.code` 与 `problem.action` 处理（详见[生成结果契约](../video-workflow/references/generation-results.md)）；单镜失败不影响同批其余分镜。
++
++参考生视频整段故事板规划、送 H3 前审图与局部修图保活规范见 [dramaflow-h3-production](../dramaflow-h3-production/SKILL.md)。
+diff --git a/agent_runtime_profile/.agents/skills/generate-video/SKILL.md b/agent_runtime_profile/.agents/skills/generate-video/SKILL.md
+index 12b942d14..d2b9b690c 100644
+--- a/agent_runtime_profile/.agents/skills/generate-video/SKILL.md
++++ b/agent_runtime_profile/.agents/skills/generate-video/SKILL.md
+@@ -45,3 +45,4 @@ description: 为分镜或自包含视频单元生成、预检报价、重做、
+ - **分镜图生视频**：目标分镜已有可用分镜图（含尾帧时长合规）。
+ - **参考生视频**：正文非空、编排时长合法、单一发声归属、未标 `needs_replan`；正文 `@[名称]` 按首次出现顺序解析参考图（有资产图用资产图，无图回退原图），参考图数不得超过 `video.max_reference_images`。
+ - 按[生成结果契约](../video-workflow/references/generation-results.md)汇报逐 ID 结果（`succeeded` / `failed` / `blocked` / `skipped`）与四条独立状态轴；`stale` 成片仍可用，重做会再次产生费用。
++- 短剧 H3 REF2VA 多镜头提示词、参考附件与 7,000 字符核查规范见 [dramaflow-h3-production](../dramaflow-h3-production/SKILL.md)。
+diff --git a/agent_runtime_profile/.agents/skills/video-workflow/SKILL.md b/agent_runtime_profile/.agents/skills/video-workflow/SKILL.md
+index 40e77cfd4..b038ec8c7 100644
+--- a/agent_runtime_profile/.agents/skills/video-workflow/SKILL.md
++++ b/agent_runtime_profile/.agents/skills/video-workflow/SKILL.md
+@@ -47,3 +47,4 @@ description: 编排 ArcReel 视频项目的端到端制作工作流（覆盖剧
+ - 分镜图生视频项目按 [generate-storyboard](../generate-storyboard/SKILL.md) 生成与检查分镜图或宫格。参考生视频项目直接核对引用素材。
+ - 生成视频前按 [generate-video](../generate-video/SKILL.md) 用 `mcp__arcreel__preview_video_generation` 核对目标、时长和费用，再用 `mcp__arcreel__submit_video_generation` 提交。按[生成结果契约](references/generation-results.md) 分别报告成功、失败、阻断与跳过的条目。
+ - 旁白配音见 [generate-narration-audio](../generate-narration-audio/SKILL.md)。需要剪辑时可用 `mcp__arcreel__create_timeline` 从脚本创建时间线，按 [edit-video](../edit-video/SKILL.md) 审片、剪辑与导出。
++- 短剧项目按单产物就绪滚动推进与跨集并行策略，同时配合 `dramaflow-directing`、`dramaflow-h3-production`、`dramaflow-bgm-scoring` 与 `dramaflow-delivery-qc` 执行。
+diff --git a/agent_runtime_profile/AGENTS.drama.md b/agent_runtime_profile/AGENTS.drama.md
+index 2cc87db88..18bf63b9b 100644
+--- a/agent_runtime_profile/AGENTS.drama.md
++++ b/agent_runtime_profile/AGENTS.drama.md
+@@ -7,6 +7,7 @@
+ 
+ - Session cwd 已绑定当前项目根。调用 `mcp__arcreel__*` 隐式作用于当前项目（不传 `project`）；生成类长任务提交后立即返回 `generation_batch` 批次句柄，完成后服务端自动唤醒当前会话交付终态结果（期间可用 `mcp__arcreel__get_generation_batch` 查进度或 `mcp__arcreel__cancel_generation_batch` 取消排队项）。
+ - 推进流程、查进度或点名操作时按 `.agents/skills/` 中对应 skill 执行（端到端入口为 `video-workflow`），用 `mcp__arcreel__get_project_content` 查项目与集 ID，用 `mcp__arcreel__get_episode_script` 读正式脚本；跨集全项目资产图状态查 `mcp__arcreel__get_asset_sheet_status`。
++- 短剧专业制作标准、H3 多镜头、共享 BGM 配乐与交付验收详见 `.agents/skills/` 下的 `dramaflow-directing`、`dramaflow-h3-production`、`dramaflow-bgm-scoring` 与 `dramaflow-delivery-qc`。
+ - 向用户称呼分集用 `episodes[]` 的播出位置与标题，称呼分镜或视频单元用本集位置；工具参数一律传内部 ID。
+ 
+ ## 上下文管理与托管编排
+diff --git a/frontend/src/actions/generation.ts b/frontend/src/actions/generation.ts
+index 8ec43536b..67ec2182d 100644
+--- a/frontend/src/actions/generation.ts
++++ b/frontend/src/actions/generation.ts
+@@ -215,10 +215,11 @@ export async function enqueueCharacterVoiceSample(
+   name: string,
+   text: string,
+   voice: string,
++  description?: string,
+ ): Promise<EnqueueResult> {
+   const res = await submitSingle(
+     [markResource(projectName, "voice_sample", name, "voice_sample")],
+-    () => API.generateCharacterVoiceSample(projectName, name, text, voice),
++    () => API.generateCharacterVoiceSample(projectName, name, text, voice, description),
+   );
+   notifyEnqueued(res.deduped, i18n.t("dashboard:voice_sample_task_submitted_toast", { name }));
+   return { taskIds: [res.task_id], deduped: res.deduped };
+diff --git a/frontend/src/api/generation.ts b/frontend/src/api/generation.ts
+index ac2e02784..391c4fd72 100644
+--- a/frontend/src/api/generation.ts
++++ b/frontend/src/api/generation.ts
+@@ -293,13 +293,15 @@ export const generationApi = {
+     projectName: string,
+     charName: string,
+     text: string,
+-    voice: string
++    voice: string,
++    description?: string
+   ): Promise<SingleTaskSubmission> {
++    const payload = description ? { text, description } : { text, voice };
+     return apiTransport.request(
+       `/projects/${encodeURIComponent(projectName)}/characters/${encodeURIComponent(charName)}/voice-sample`,
+       {
+         method: "POST",
+-        body: JSON.stringify({ text, voice }),
++        body: JSON.stringify(payload),
+       }
+     );
+   },
+diff --git a/frontend/src/api/system.ts b/frontend/src/api/system.ts
+index 92a58b022..225f49347 100644
+--- a/frontend/src/api/system.ts
++++ b/frontend/src/api/system.ts
+@@ -2,6 +2,7 @@ import type {
+   AutoBackendsResponse,
+   RecommendationChange,
+   RecommendationChangesResponse,
++  ChatGPTSubscriptionStatus,
+   GetSystemConfigResponse,
+   GetSystemVersionResponse,
+   NarrationDefaultsResponse,
+@@ -49,6 +50,13 @@ import type {
+ } from "./types";
+ 
+ export const systemApi = {
++  async getChatGPTSubscription(options: { signal?: AbortSignal } = {}): Promise<ChatGPTSubscriptionStatus> {
++    return apiTransport.request("/chatgpt-subscription", { signal: options.signal });
++  },
++
++  async logoutChatGPTSubscription(): Promise<{ revoked: boolean }> {
++    return apiTransport.request("/chatgpt-subscription/logout", { method: "POST" });
++  },
+   async getSystemConfig(options: { signal?: AbortSignal } = {}): Promise<GetSystemConfigResponse> {
+     return apiTransport.request("/system/config", { signal: options.signal });
+   },
+diff --git a/frontend/src/app-routes.ts b/frontend/src/app-routes.ts
+index f6b5b43f0..8dec6cc2a 100644
+--- a/frontend/src/app-routes.ts
++++ b/frontend/src/app-routes.ts
+@@ -10,6 +10,7 @@ export const ROUTE_APP_STUDIO = "/app/studio";
+ 
+ export const SETTINGS_SECTIONS = [
+   "providers",
++  "chatgpt-subscription",
+   "default-models",
+   "endpoints",
+   "media-storage",
+diff --git a/frontend/src/components/canvas/lorebook/AssetDetailEditor.tsx b/frontend/src/components/canvas/lorebook/AssetDetailEditor.tsx
+index 238aed8c0..ed1a537b9 100644
+--- a/frontend/src/components/canvas/lorebook/AssetDetailEditor.tsx
++++ b/frontend/src/components/canvas/lorebook/AssetDetailEditor.tsx
+@@ -103,6 +103,9 @@ export function AssetDetailEditor({
+   const sellingPointsId = useId();
+   const [viewingSheet, setViewingSheet] = useState(false);
+   const [failedUrl, setFailedUrl] = useState<string | null>(null);
++  const nativeDramaAudio = useProjectsStore((s) =>
++    s.currentProjectData?.content_mode === "drama" && s.currentProjectData.generation_mode === "reference_video"
++  );
+   const voiceBinding = useProjectsStore(
+     (s) => s.currentProjectData?.character_voice_binding ?? DEFAULT_CHARACTER_VOICE_BINDING,
+   );
+@@ -322,7 +325,8 @@ export function AssetDetailEditor({
+                 voiceStyle={value.voiceStyle}
+                 onVoiceStyleChange={(next) => setField("voiceStyle", next)}
+                 referenceAudio={character.reference_audio}
+-                voiceBinding={voiceBinding}
++                voiceBinding={nativeDramaAudio ? "reference_audio" : voiceBinding}
++                designVoice={nativeDramaAudio}
+                 readOnly={readOnly}
+                 busy={writingBusy}
+               />
+diff --git a/frontend/src/components/canvas/lorebook/CharacterVoiceField.tsx b/frontend/src/components/canvas/lorebook/CharacterVoiceField.tsx
+index d8f6f19fd..22c0c15c0 100644
+--- a/frontend/src/components/canvas/lorebook/CharacterVoiceField.tsx
++++ b/frontend/src/components/canvas/lorebook/CharacterVoiceField.tsx
+@@ -92,6 +92,7 @@ interface CharacterVoiceFieldProps {
+   onVoiceStyleChange: (value: string) => void;
+   referenceAudio: string | undefined;
+   voiceBinding: CharacterVoiceBinding;
++  designVoice?: boolean;
+   readOnly?: boolean;
+   busy?: boolean;
+ }
+@@ -103,6 +104,7 @@ export function CharacterVoiceField({
+   onVoiceStyleChange,
+   referenceAudio,
+   voiceBinding,
++  designVoice = false,
+   readOnly = false,
+   busy = false,
+ }: CharacterVoiceFieldProps) {
+@@ -219,6 +221,7 @@ export function CharacterVoiceField({
+               projectName={projectName}
+               characterName={name}
+               busy={localBusy}
++              initialDesignDescription={designVoice ? voiceStyle : undefined}
+               onSaved={refresh}
+             />
+           </div>
+diff --git a/frontend/src/components/canvas/lorebook/VoiceSampleButton.tsx b/frontend/src/components/canvas/lorebook/VoiceSampleButton.tsx
+index 17adf40e2..d269a2a4e 100644
+--- a/frontend/src/components/canvas/lorebook/VoiceSampleButton.tsx
++++ b/frontend/src/components/canvas/lorebook/VoiceSampleButton.tsx
+@@ -35,6 +35,7 @@ interface VoiceSampleButtonProps {
+   projectName: string;
+   characterName: string;
+   busy?: boolean;
++  initialDesignDescription?: string;
+   onSaved: () => Promise<unknown> | void;
+ }
+ 
+@@ -43,6 +44,7 @@ export function VoiceSampleButton({
+   characterName,
+   busy = false,
+   onSaved,
++  initialDesignDescription,
+ }: VoiceSampleButtonProps) {
+   const { t } = useTranslation("dashboard");
+   const track = useTrackWrite();
+@@ -51,6 +53,8 @@ export function VoiceSampleButton({
+   const [voicesLoading, setVoicesLoading] = useState(false);
+   const [voicesConfigured, setVoicesConfigured] = useState(true);
+   const [voices, setVoices] = useState<VoiceOption[]>([]);
++  const design = initialDesignDescription !== undefined;
++  const [description, setDescription] = useState("");
+   const [selectedVoice, setSelectedVoice] = useState("");
+   const [text, setText] = useState("");
+   const [taskId, setTaskId] = useState<string | null>(null);
+@@ -80,7 +84,7 @@ export function VoiceSampleButton({
+   const previewUrl = previewFilePath ? API.getFileUrl(projectName, previewFilePath, taskId) : null;
+ 
+   useEffect(() => {
+-    if (!open) return;
++    if (!open || design) return;
+     const controller = new AbortController();
+     API.getAudioBackendVoices(projectName, { signal: controller.signal })
+       .then((res) => {
+@@ -97,9 +101,9 @@ export function VoiceSampleButton({
+         if (!controller.signal.aborted) setVoicesLoading(false);
+       });
+     return () => controller.abort();
+-  }, [open, projectName]);
++  }, [open, projectName, design]);
+ 
+-  const disabled = busy || occupied || !audioConfigured;
++  const disabled = busy || occupied || (!design && !audioConfigured);
+ 
+   const openModal = () => {
+     if (disabled) return;
+@@ -111,7 +115,8 @@ export function VoiceSampleButton({
+     setSelectedVoice("");
+     setTaskId(null);
+     setIsPreviewPlaying(false);
+-    setVoicesLoading(true);
++    setVoicesLoading(!design);
++    setDescription(initialDesignDescription ?? "");
+     setOpen(true);
+   };
+ 
+@@ -140,7 +145,7 @@ export function VoiceSampleButton({
+   const handleGenerate = async () => {
+     const trimmed = text.trim();
+     const voice = selectedVoice.trim();
+-    if (!trimmed || !voice || generating || confirming) return;
++    if (!trimmed || !(design ? description.trim() : voice) || generating || confirming) return;
+     if (busy || isAssetBusy("voice", "character", projectName, characterName)) {
+       useAppStore.getState().pushToast(t("voice_sample_resource_busy"), "error");
+       return;
+@@ -149,7 +154,9 @@ export function VoiceSampleButton({
+     setTaskId(null);
+     setIsPreviewPlaying(false);
+     try {
+-      const res = await enqueueCharacterVoiceSample(projectName, characterName, trimmed, voice);
++      const res = design
++        ? await enqueueCharacterVoiceSample(projectName, characterName, trimmed, "", description.trim())
++        : await enqueueCharacterVoiceSample(projectName, characterName, trimmed, voice);
+       setTaskId(res.taskIds[0] ?? null);
+     } catch (err) {
+       useAppStore.getState().pushToast(errMsg(err), "error");
+@@ -188,9 +195,9 @@ export function VoiceSampleButton({
+       <span className="flex flex-col items-start gap-1">
+         <Button variant="outline" size="sm" onClick={openModal} disabled={disabled}>
+           <Mic aria-hidden data-icon="inline-start" />
+-          {t("voice_sample_action")}
++          {t(design ? "voice_design_action" : "voice_sample_action")}
+         </Button>
+-        {audioConfigured ? null : (
++        {design || audioConfigured ? null : (
+           <span className="text-xs text-muted-foreground">{t("voice_sample_not_configured_hint")}</span>
+         )}
+       </span>
+@@ -203,15 +210,25 @@ export function VoiceSampleButton({
+       >
+         <DialogContent showCloseButton={false}>
+           <DialogHeader>
+-            <DialogTitle>{t("voice_sample_modal_title")}</DialogTitle>
++            <DialogTitle>{t(design ? "voice_design_action" : "voice_sample_modal_title")}</DialogTitle>
+             <DialogDescription>{t("voice_sample_modal_desc", { name: characterName })}</DialogDescription>
+           </DialogHeader>
+           <DialogBody>
+-            {!voicesLoading && !voicesConfigured ? (
++            {!design && !voicesLoading && !voicesConfigured ? (
+               <p className="text-sm text-muted-foreground">{t("voice_sample_not_configured_hint")}</p>
+             ) : (
+               <div className="flex flex-col gap-4">
+-                <div className="flex flex-col gap-1.5">
++                {design ? (
++                  <div className="flex flex-col gap-1.5">
++                    <Label htmlFor={voiceFieldId}>{t("voice_design_description")}</Label>
++                    <Textarea id={voiceFieldId} value={description} maxLength={2000} rows={3} disabled={locked}
++                      onChange={(event) => {
++                        setDescription(event.target.value);
++                        invalidateStalePreview();
++                      }} />
++                    <p className="text-xs text-muted-foreground">{t("voice_design_preview_hint")}</p>
++                  </div>
++                ) : <div className="flex flex-col gap-1.5">
+                   <Label htmlFor={voiceFieldId}>{t("voice_sample_voice_label")}</Label>
+                   <NarrationVoiceInput
+                     id={voiceFieldId}
+@@ -224,7 +241,7 @@ export function VoiceSampleButton({
+                   <p id={`${voiceFieldId}-hint`} className="text-xs text-muted-foreground">
+                     {voiceHint}
+                   </p>
+-                </div>
++                </div>}
+ 
+                 <div className="flex flex-col gap-1.5">
+                   <Label htmlFor={textFieldId}>{t("voice_sample_text_label")}</Label>
+@@ -232,11 +249,11 @@ export function VoiceSampleButton({
+                     id={textFieldId}
+                     value={text}
+                     onChange={(e) => handleTextChange(e.target.value)}
+-                    maxLength={VOICE_SAMPLE_TEXT_MAX_LENGTH}
++                    maxLength={design ? 500 : VOICE_SAMPLE_TEXT_MAX_LENGTH}
+                     rows={3}
+                     disabled={locked}
+                   />
+-                  <p className="text-xs text-muted-foreground">{t("voice_sample_text_hint")}</p>
++                  {!design && <p className="text-xs text-muted-foreground">{t("voice_sample_text_hint")}</p>}
+                 </div>
+ 
+                 {(missing || failed) && (
+@@ -282,7 +299,7 @@ export function VoiceSampleButton({
+             <Button
+               variant={succeeded ? "outline" : "default"}
+               onClick={() => void handleGenerate()}
+-              disabled={busy || occupied || locked || !voicesConfigured || !selectedVoice.trim() || text.trim().length === 0}
++              disabled={busy || occupied || locked || (!design && !voicesConfigured) || !(design ? description.trim() : selectedVoice.trim()) || text.trim().length === 0}
+             >
+               {generating ? (
+                 <Loader2 aria-hidden data-icon="inline-start" className="animate-spin" />
+diff --git a/frontend/src/components/copilot/chat/arcreel-tool-summaries.ts b/frontend/src/components/copilot/chat/arcreel-tool-summaries.ts
+index 063f3ed6c..8ddae6622 100644
+--- a/frontend/src/components/copilot/chat/arcreel-tool-summaries.ts
++++ b/frontend/src/components/copilot/chat/arcreel-tool-summaries.ts
+@@ -69,6 +69,8 @@ export const ARCREEL_TOOL_SUMMARIES: Record<string, Summarize> = {
+   restore_timeline_revision: (i, f) => f.revision(i.revision),
+   delete_timeline: () => "",
+   edit_timeline: (i, f) => f.text(i.summary),
++  browse_shared_bgm: (i, f) => f.join(f.text(i.category), f.text(i.query)),
++  register_shared_bgm: (i, f) => f.list(i.shared_ids),
+   render_final_cut: (i, f) => f.revision(i.revision),
+   export_jianying_draft: (i, f) => f.revision(i.revision),
+   patch_project: (i, f) => f.list(Object.keys(f.record(i.entries))) || f.projectFields(i),
+diff --git a/frontend/src/components/pages/ProjectSettingsPage.tsx b/frontend/src/components/pages/ProjectSettingsPage.tsx
+index a96d0b5e0..0ef6ef877 100644
+--- a/frontend/src/components/pages/ProjectSettingsPage.tsx
++++ b/frontend/src/components/pages/ProjectSettingsPage.tsx
+@@ -84,6 +84,7 @@ interface LoadedSettings {
+     imageBackends: string[];
+     textBackends: string[];
+     audioBackends: string[];
++    voiceDesignBackends: string[];
+     providerNames?: Record<string, string>;
+     modelNames?: Record<string, string>;
+   };
+@@ -132,6 +133,7 @@ async function loadSettings(projectName: string, signal: AbortSignal): Promise<L
+       imageBackends: configRes.options?.image_backends ?? [],
+       textBackends: configRes.options?.text_backends ?? [],
+       audioBackends: configRes.options?.audio_backends ?? [],
++      voiceDesignBackends: configRes.options?.voice_design_backends ?? [],
+       providerNames: configRes.options?.provider_names,
+       modelNames: configRes.options?.model_names,
+     },
+@@ -471,6 +473,8 @@ function LoadedProjectSettings({ projectName, loaded }: { projectName: string; l
+           value={value}
+           onChange={setValue}
+           generationRoute={facts.generationRoute}
++          nativeDramaAudio={facts.contentMode === "drama" && facts.generationRoute === "reference_video"}
++          voiceDesignBackends={loaded.options.voiceDesignBackends}
+           narrationDefaults={loaded.narrationDefaults}
+           audioBackends={loaded.options.audioBackends}
+           providerNames={providerNames}
+diff --git a/frontend/src/components/pages/SystemConfigPage.tsx b/frontend/src/components/pages/SystemConfigPage.tsx
+index c3639e37d..6533484e2 100644
+--- a/frontend/src/components/pages/SystemConfigPage.tsx
++++ b/frontend/src/components/pages/SystemConfigPage.tsx
+@@ -11,6 +11,7 @@ import {
+   Info,
+   KeyRound,
+   Library,
++  MessageSquare,
+   Plug,
+   ScrollText,
+   Server,
+@@ -38,6 +39,7 @@ import { AssetLibrarySection } from "./settings/asset-library/AssetLibrarySectio
+ import { MediaStorageSection } from "./settings/media-storage/MediaStorageSection";
+ import { AccessTokensSection } from "./settings/agent-access/AccessTokensSection";
+ import { ExternalAgentSection } from "./settings/agent-access/ExternalAgentSection";
++import { ChatGPTSubscriptionSection } from "./settings/ChatGPTSubscriptionSection";
+ import { ConfigIssueNotice } from "./settings/ConfigIssueNotice";
+ import { EndpointsSection } from "./settings/endpoints/EndpointsSection";
+ import { GeneralSection } from "./settings/GeneralSection";
+@@ -53,6 +55,7 @@ interface SectionDef {
+ 
+ const SECTIONS: Record<SettingsSection, SectionDef> = {
+   providers: { labelKey: "dashboard:providers", icon: Plug, tier: "bleed" },
++  "chatgpt-subscription": { labelKey: "dashboard:chatgpt_subscription", icon: MessageSquare, tier: "constrained" },
+   "default-models": { labelKey: "dashboard:settings_default_models", icon: Film, tier: "constrained" },
+   endpoints: { labelKey: "dashboard:ce_section_title", icon: Waypoints, tier: "bleed" },
+   "media-storage": { labelKey: "dashboard:settings_media_storage", icon: HardDrive, tier: "constrained" },
+@@ -72,7 +75,7 @@ const SECTIONS: Record<SettingsSection, SectionDef> = {
+ const ADVANCED_GROUP_ID = "advanced";
+ 
+ const SECTION_GROUPS: { id: string; labelKey?: string; sections: SettingsSection[] }[] = [
+-  { id: "generation", labelKey: "dashboard:settings_group_generation", sections: ["providers", "default-models"] },
++  { id: "generation", labelKey: "dashboard:settings_group_generation", sections: ["providers", "chatgpt-subscription", "default-models"] },
+   {
+     id: "agent",
+     labelKey: "dashboard:settings_group_agent",
+@@ -173,6 +176,8 @@ function SectionContent({ section }: { section: SettingsSection }) {
+   switch (section) {
+     case "providers":
+       return <ProviderSection />;
++    case "chatgpt-subscription":
++      return <ChatGPTSubscriptionSection />;
+     case "default-models":
+       return <MediaModelSection />;
+     case "endpoints":
+diff --git a/frontend/src/components/pages/create-project/WizardStepBasics.tsx b/frontend/src/components/pages/create-project/WizardStepBasics.tsx
+index cd4982bca..6fb8b0179 100644
+--- a/frontend/src/components/pages/create-project/WizardStepBasics.tsx
++++ b/frontend/src/components/pages/create-project/WizardStepBasics.tsx
+@@ -131,9 +131,10 @@ export function WizardStepBasics({ value, onChange, titleRef }: WizardStepBasics
+           })
+         }
+       >
+-        {value.generationRoute === "storyboard" && value.contentMode !== "ad" ? (
++        {value.contentMode !== "ad" ? (
+           <GridStoryboardBar
+             checked={value.gridStoryboard}
++            segment={value.generationRoute === "reference_video"}
+             onToggle={(next) => onChange({ ...value, gridStoryboard: next })}
+           />
+         ) : null}
+diff --git a/frontend/src/components/pages/project-settings/BasicsTab.tsx b/frontend/src/components/pages/project-settings/BasicsTab.tsx
+index d5ff51fd9..c2b9a969f 100644
+--- a/frontend/src/components/pages/project-settings/BasicsTab.tsx
++++ b/frontend/src/components/pages/project-settings/BasicsTab.tsx
+@@ -73,6 +73,7 @@ export function BasicsTab({ value, savedValue, onChange, facts }: BasicsTabProps
+         </div>
+         {gridToggleVisible(facts) && (
+           <GridStoryboardBar
++            segment={facts.generationRoute === "reference_video"}
+             checked={value.gridStoryboard}
+             onToggle={(next) => onChange((prev) => ({ ...prev, gridStoryboard: next }))}
+           />
+diff --git a/frontend/src/components/pages/project-settings/VoiceTab.tsx b/frontend/src/components/pages/project-settings/VoiceTab.tsx
+index 3b65ab1ce..25291422d 100644
+--- a/frontend/src/components/pages/project-settings/VoiceTab.tsx
++++ b/frontend/src/components/pages/project-settings/VoiceTab.tsx
+@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
+ 
+ import { Label } from "@/components/ui/label";
+ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
++import { ProviderModelSelect } from "@/components/shared/model-config/ProviderModelSelect";
+ import type { ModelLifecycleNotices } from "@/components/shared/model-config/ModelLifecycleNotice";
+ import { NarrationDeliveryFields } from "@/components/shared/model-config/NarrationDeliveryFields";
+ import type { NarrationDeliveryValue } from "@/components/shared/model-config/narration-delivery";
+@@ -29,8 +30,10 @@ interface VoiceTabProps {
+   value: ProjectSettingsForm;
+   onChange: (update: (prev: ProjectSettingsForm) => ProjectSettingsForm) => void;
+   generationRoute: GenerationRoute;
++  nativeDramaAudio: boolean;
+   narrationDefaults: NarrationDefaultsResponse | null;
+   audioBackends: string[];
++  voiceDesignBackends: string[];
+   providerNames: Record<string, string>;
+   modelNames: Record<string, string>;
+   lifecycle?: ModelLifecycleNotices;
+@@ -40,8 +43,10 @@ export function VoiceTab({
+   value,
+   onChange,
+   generationRoute,
++  nativeDramaAudio,
+   narrationDefaults,
+   audioBackends,
++  voiceDesignBackends,
+   providerNames,
+   modelNames,
+   lifecycle,
+@@ -53,10 +58,38 @@ export function VoiceTab({
+     onChange((prev) => ({ ...prev, narration: next }));
+   };
+ 
++  const modelSelect = (
++    <SettingsBlock title={t("voice_design_model")}>
++      <ProviderModelSelect
++        value={value.voiceDesignBackend}
++        options={voiceDesignBackends}
++        providerNames={providerNames}
++        modelNames={modelNames}
++        onChange={(next) => onChange((prev) => ({ ...prev, voiceDesignBackend: next }))}
++        allowDefault
++        defaultLabel={t("follow_global_default")}
++        aria-label={t("voice_design_model")}
++      />
++    </SettingsBlock>
++  );
++  if (nativeDramaAudio) {
++    return (
++      <div className="flex flex-col gap-6">
++        <TabHeader title={t("project_settings_tab_voice")} />
++        <SettingsBlock title={t("character_voice_binding_title")} titleId={bindingId}>
++          <p>{t("character_voice_binding_reference_audio_label")}</p>
++          <p className="text-sm text-muted-foreground">{t("character_voice_binding_reference_audio_desc")}</p>
++        </SettingsBlock>
++        {modelSelect}
++      </div>
++    );
++  }
++
+   return (
+     <div className="flex flex-col gap-6">
+       <TabHeader title={t("project_settings_tab_voice")} />
+ 
++      {modelSelect}
+       <SettingsBlock title={t("project_narration_delivery_title")}>
+         <NarrationDeliveryFields
+           defaults={narrationDefaults}
+diff --git a/frontend/src/components/pages/project-settings/project-settings-form.ts b/frontend/src/components/pages/project-settings/project-settings-form.ts
+index 75308223e..3d473de0b 100644
+--- a/frontend/src/components/pages/project-settings/project-settings-form.ts
++++ b/frontend/src/components/pages/project-settings/project-settings-form.ts
+@@ -51,6 +51,7 @@ export interface ProjectSettingsForm {
+   };
+   narration: NarrationDeliveryValue;
+   voiceBinding: CharacterVoiceBinding;
++  voiceDesignBackend: string;
+   modelSettings: Record<string, ModelSettingEntry>;
+ }
+ 
+@@ -58,7 +59,7 @@ export const FORM_TAB_FIELDS = {
+   basics: ["aspectRatio", "gridStoryboard", "speechRate", "episodeTargetDuration", "adTargetDuration"],
+   style: ["style"],
+   models: ["models"],
+-  voice: ["narration", "voiceBinding"],
++  voice: ["narration", "voiceBinding", "voiceDesignBackend"],
+ } as const satisfies Partial<Record<ProjectSettingsTab, readonly (keyof ProjectSettingsForm)[]>>;
+ 
+ export type FormTab = keyof typeof FORM_TAB_FIELDS;
+@@ -90,6 +91,7 @@ const ALL_FIELDS = Object.keys({
+   models: 0,
+   narration: 0,
+   voiceBinding: 0,
++  voiceDesignBackend: 0,
+   modelSettings: 0,
+ } satisfies Record<keyof ProjectSettingsForm, 0>) as (keyof ProjectSettingsForm)[];
+ 
+@@ -205,6 +207,7 @@ export function deriveForm(
+       narrationVoice: str(project.narration_voice),
+       narrationSpeed: typeof rawSpeed === "number" && Number.isFinite(rawSpeed) ? rawSpeed : null,
+     },
++    voiceDesignBackend: str(project.voice_design_backend),
+     voiceBinding: project.character_voice_binding === "reference_audio" ? "reference_audio" : DEFAULT_CHARACTER_VOICE_BINDING,
+     modelSettings,
+   };
+@@ -216,7 +219,7 @@ export interface ProjectFacts {
+ }
+ 
+ export function gridToggleVisible(facts: ProjectFacts): boolean {
+-  return facts.generationRoute === "storyboard" && facts.contentMode !== "ad";
++  return facts.contentMode !== "ad";
+ }
+ 
+ type ProjectPatch = Partial<ProjectData> & { clear_style_image?: boolean };
+@@ -260,6 +263,7 @@ function fullProjectPatch(
+     image_provider_i2i: models.imageBackendI2I || null,
+     video_generate_audio: models.generateAudio,
+     narration_delivery: narration.delivery,
++    voice_design_backend: value.voiceDesignBackend || null,
+     audio_backend: narration.audioBackend || null,
+     narration_voice: narration.narrationVoice.trim() || null,
+     narration_speed: narration.narrationSpeed,
+diff --git a/frontend/src/components/pages/settings/ChatGPTSubscriptionSection.tsx b/frontend/src/components/pages/settings/ChatGPTSubscriptionSection.tsx
+new file mode 100644
+index 000000000..7df9aec6b
+--- /dev/null
++++ b/frontend/src/components/pages/settings/ChatGPTSubscriptionSection.tsx
+@@ -0,0 +1,136 @@
++import { useCallback, useEffect, useRef, useState } from "react";
++import { useTranslation } from "react-i18next";
++
++import { API } from "@/api";
++import { InlineWarning } from "@/components/shared/InlineWarning";
++import { Button } from "@/components/ui/button";
++import type { ChatGPTSubscriptionStatus } from "@/types";
++
++const SELF_HOSTED_GUIDE = "https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms";
++const LOGIN_COMMAND = "uv run python -m scripts.chatgpt_subscription login --allow-background --transfer /secure/new-chatgpt-credentials.json";
++const IMPORT_COMMAND = "uv run --no-sync python -m scripts.chatgpt_subscription import --allow-background /secure/chatgpt-credentials.json";
++
++type LoadState =
++  | { status: "loading" | "error" }
++  | { status: "ready"; subscription: ChatGPTSubscriptionStatus };
++
++export function ChatGPTSubscriptionSection() {
++  const { t } = useTranslation(["dashboard", "common"]);
++  const [load, setLoad] = useState<LoadState>({ status: "loading" });
++  const [signingOut, setSigningOut] = useState(false);
++  const [signOutNotice, setSignOutNotice] = useState<"failed" | "not-revoked" | null>(null);
++  const request = useRef<AbortController | null>(null);
++
++  const refresh = useCallback(async () => {
++    request.current?.abort();
++    const controller = new AbortController();
++    request.current = controller;
++    setLoad({ status: "loading" });
++    setSignOutNotice(null);
++    try {
++      const subscription = await API.getChatGPTSubscription({ signal: controller.signal });
++      if (!controller.signal.aborted) setLoad({ status: "ready", subscription });
++    } catch {
++      if (!controller.signal.aborted) setLoad({ status: "error" });
++    }
++  }, []);
++
++  useEffect(() => {
++    // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载时查询当前订阅授权
++    void refresh();
++    return () => request.current?.abort();
++  }, [refresh]);
++
++  async function signOut(subscription: ChatGPTSubscriptionStatus) {
++    setSigningOut(true);
++    setSignOutNotice(null);
++    try {
++      const { revoked } = await API.logoutChatGPTSubscription();
++      setLoad({
++        status: "ready",
++        subscription: { configured: subscription.configured, connected: false, email: null, models: [] },
++      });
++      if (!revoked) setSignOutNotice("not-revoked");
++    } catch {
++      setSignOutNotice("failed");
++    } finally {
++      setSigningOut(false);
++    }
++  }
++
++  const subscription = load.status === "ready" ? load.subscription : null;
++
++  return (
++    <div className="flex flex-col gap-4">
++      <div className="flex flex-wrap items-center justify-between gap-3">
++        <h2 className="text-lg font-medium">{t("dashboard:chatgpt_subscription")}</h2>
++        <Button variant="outline" size="sm" disabled={load.status === "loading" || signingOut} onClick={() => void refresh()}>
++          {t("common:refresh")}
++        </Button>
++      </div>
++
++      {load.status === "loading" && <p role="status" className="text-sm text-muted-foreground">{t("common:loading")}</p>}
++      {load.status === "error" && <p role="alert" className="text-sm text-destructive">{t("dashboard:chatgpt_subscription_load_failed")}</p>}
++      {signOutNotice === "failed" && <p role="alert" className="text-sm text-destructive">{t("dashboard:chatgpt_subscription_logout_failed")}</p>}
++      {signOutNotice === "not-revoked" && <InlineWarning message={t("dashboard:chatgpt_subscription_not_revoked")} />}
++
++      {subscription && (
++        <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
++          {subscription.connected ? (
++            <>
++              <div className="flex flex-wrap items-center justify-between gap-3">
++                <div className="min-w-0">
++                  <p className="text-sm font-medium">{t("dashboard:chatgpt_subscription_connected")}</p>
++                  {subscription.email && <p className="wrap-break-word text-sm text-muted-foreground">{subscription.email}</p>}
++                </div>
++                <Button variant="outline" size="sm" disabled={signingOut} onClick={() => void signOut(subscription)}>
++                  {t("dashboard:chatgpt_subscription_logout")}
++                </Button>
++              </div>
++              <div className="flex flex-col gap-1">
++                <h3 className="text-sm font-medium">{t("dashboard:chatgpt_subscription_models")}</h3>
++                {subscription.models_unavailable ? (
++                  <InlineWarning message={t("dashboard:chatgpt_subscription_models_unavailable")} />
++                ) : subscription.models.length ? (
++                  <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
++                    {subscription.models.map(({ slug, display_name }) => (
++                      <li key={slug} className="wrap-break-word">
++                        {display_name}
++                        {display_name !== slug && <span className="text-muted-foreground"> {slug}</span>}
++                      </li>
++                    ))}
++                  </ul>
++                ) : (
++                  <p className="text-sm text-muted-foreground">{t("dashboard:chatgpt_subscription_no_models")}</p>
++                )}
++              </div>
++            </>
++          ) : (
++            <p className="text-sm font-medium">{t("dashboard:chatgpt_subscription_disconnected")}</p>
++          )}
++
++          {!subscription.configured ? (
++            <p className="text-sm text-muted-foreground">{t("dashboard:chatgpt_subscription_unconfigured")}</p>
++          ) : !subscription.connected && (
++            <div className="flex flex-col items-start gap-2 text-sm">
++              <p className="text-muted-foreground">{t("dashboard:chatgpt_subscription_sign_in_steps")}</p>
++              <ol className="flex w-full list-decimal flex-col gap-2 pl-5">
++                <li>
++                  <p className="text-muted-foreground">{t("dashboard:chatgpt_subscription_local_login")}</p>
++                  <code translate="no" className="wrap-break-word block rounded-md bg-muted p-2 text-xs">{LOGIN_COMMAND}</code>
++                </li>
++                <li>
++                  <p className="text-muted-foreground">{t("dashboard:chatgpt_subscription_server_import")}</p>
++                  <code translate="no" className="wrap-break-word block rounded-md bg-muted p-2 text-xs">{IMPORT_COMMAND}</code>
++                </li>
++              </ol>
++              <a href={SELF_HOSTED_GUIDE} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-4">
++                {t("dashboard:chatgpt_subscription_openai_guide")}
++              </a>
++            </div>
++          )}
++        </div>
++      )}
++    </div>
++  );
++}
+diff --git a/frontend/src/components/pages/settings/MediaModelSection.tsx b/frontend/src/components/pages/settings/MediaModelSection.tsx
+index 654c097cf..89f2a1fe5 100644
+--- a/frontend/src/components/pages/settings/MediaModelSection.tsx
++++ b/frontend/src/components/pages/settings/MediaModelSection.tsx
+@@ -64,6 +64,7 @@ const MEDIA_MODEL_KEYS = [
+   "text_reasoning_effort_simple",
+   "text_reasoning_effort_complex",
+   "default_audio_backend",
++  "default_voice_design_backend",
+   "narration_voice",
+   "narration_speed",
+   "video_generate_audio",
+@@ -556,6 +557,19 @@ export function MediaModelSection() {
+         {recommendationNotice("text")}
+       </ChannelCard>
+ 
++      <ChannelCard title={t("voice_design_model")}>
++        <ProviderModelSelect
++          value={fields.default_voice_design_backend ?? ""}
++          options={options.voice_design_backends ?? []}
++          providerNames={allProviderNames}
++          modelNames={allModelNames}
++          onChange={(model) => setFields((prev) => ({ ...prev, default_voice_design_backend: model }))}
++          allowDefault
++          defaultLabel={t("auto_select")}
++          aria-label={t("voice_design_model")}
++        />
++      </ChannelCard>
++
+       <ChannelCard title={t("default_models_channel_audio")} description={t("global_tts_inheritance_hint")}>
+         {audioBackends.length > 0 ? (
+           <div className="flex flex-col gap-3">
+diff --git a/frontend/src/components/shared/model-config/GridStoryboardBar.tsx b/frontend/src/components/shared/model-config/GridStoryboardBar.tsx
+index 7d44032b7..190b49445 100644
+--- a/frontend/src/components/shared/model-config/GridStoryboardBar.tsx
++++ b/frontend/src/components/shared/model-config/GridStoryboardBar.tsx
+@@ -7,9 +7,10 @@ import { Switch } from "@/components/ui/switch";
+ export interface GridStoryboardBarProps {
+   checked: boolean;
+   onToggle: (next: boolean) => void;
++  segment?: boolean;
+ }
+ 
+-export function GridStoryboardBar({ checked, onToggle }: GridStoryboardBarProps) {
++export function GridStoryboardBar({ checked, onToggle, segment }: GridStoryboardBarProps) {
+   const { t } = useTranslation("dashboard");
+   const reactId = useId();
+   const labelId = `${reactId}-grid-label`;
+@@ -20,10 +21,10 @@ export function GridStoryboardBar({ checked, onToggle }: GridStoryboardBarProps)
+       <LayoutGrid aria-hidden className={cn("mt-0.5 size-4 shrink-0", checked ? "text-primary" : "text-muted-foreground")} />
+       <div className="min-w-0 flex-1">
+         <div id={labelId} className="text-sm font-medium text-foreground">
+-          {t("grid_storyboard_label")}
++          {t(segment ? "segment_storyboard_label" : "grid_storyboard_label")}
+         </div>
+         <div id={descId} className="mt-0.5 text-xs text-muted-foreground">
+-          {t("grid_storyboard_desc")}
++          {t(segment ? "segment_storyboard_desc" : "grid_storyboard_desc")}
+         </div>
+       </div>
+       <Switch
+diff --git a/frontend/src/i18n/en/dashboard.ts b/frontend/src/i18n/en/dashboard.ts
+index 6b24d37d7..f81a61be5 100644
+--- a/frontend/src/i18n/en/dashboard.ts
++++ b/frontend/src/i18n/en/dashboard.ts
+@@ -4548,4 +4548,30 @@ export default {
+   agent_cli_explicit_path_hint: "Must be an absolute path to an existing executable file.",
+   agent_cli_clear_path: "Clear Override",
+   agent_cli_path_saved: "CLI path setting saved.",
++  'chatgpt_subscription': 'ChatGPT subscription',
++  'chatgpt_subscription_connected': 'Connected to ChatGPT',
++  'chatgpt_subscription_disconnected': 'No ChatGPT account connected',
++  'chatgpt_subscription_unconfigured': 'Set up the subscription connection on the ArcReel server before signing in.',
++  'chatgpt_subscription_sign_in_steps': 'These commands authorize ArcReel background tasks to use your ChatGPT plan. Run them from the ArcReel checkout and replace the example file paths with your own private paths.',
++  'chatgpt_subscription_local_login': 'On the computer running your browser, set ARCREEL_CHATGPT_SOCKS_PROXY to the designated SOCKS5 proxy and run the sign-in command.',
++  'chatgpt_subscription_server_import': 'Transfer the credentials over SSH. Import them using the ArcReel service account and environment, then refresh this page.',
++  'chatgpt_subscription_openai_guide': 'OpenAI instructions for self-hosted servers',
++  'chatgpt_subscription_models': 'Available text models',
++  'chatgpt_subscription_models_unavailable': 'Subscription models are currently unavailable. Check the server proxy and refresh.',
++  'chatgpt_subscription_no_models': 'No models are listed for this account.',
++  'chatgpt_subscription_load_failed': 'Could not check the ChatGPT subscription. Refresh to try again.',
++  'chatgpt_subscription_logout': 'Disconnect ChatGPT',
++  'chatgpt_subscription_logout_failed': 'Could not disconnect ChatGPT. Try again.',
++  'chatgpt_subscription_not_revoked': 'Disconnected from ArcReel. OpenAI did not confirm revocation. You can remove the connection in ChatGPT settings.',
++  'segment_storyboard_label': 'Segment storyboards + H3 REF2VA',
++  'segment_storyboard_desc': 'Bind one complete storyboard to each segment and generate with H3 Prism references',
++  'generate_segment_storyboard': 'Generate segment storyboard',
++  'endpoint_minimax_voice_design_display': 'MiniMax (Voice Design)',
++  'voice_design_model': 'Voice Design model',
++  'global_bucket_label_default_voice_design_backend': 'Voice Design model',
++  'voice_design_action': 'Design voice',
++  'voice_design_description': 'Voice description',
++  'voice_design_preview_hint': 'Use a short audition line that yields 2–10 seconds of clear speech.',
++  'tool_name_browse_shared_bgm': 'Browse shared BGM library',
++  'tool_name_register_shared_bgm': 'Register shared BGM to project',
+ };
+diff --git a/frontend/src/i18n/ru/dashboard.ts b/frontend/src/i18n/ru/dashboard.ts
+index 109f1db7c..2e2f0742c 100644
+--- a/frontend/src/i18n/ru/dashboard.ts
++++ b/frontend/src/i18n/ru/dashboard.ts
+@@ -4671,4 +4671,30 @@ export default {
+   agent_cli_explicit_path_hint: "Должен указывать на существующий файл по абсолютному пути.",
+   agent_cli_clear_path: "Сбросить путь",
+   agent_cli_path_saved: "Путь CLI сохранён.",
++  'chatgpt_subscription': 'Подписка ChatGPT',
++  'chatgpt_subscription_connected': 'ChatGPT подключён',
++  'chatgpt_subscription_disconnected': 'Аккаунт ChatGPT не подключён',
++  'chatgpt_subscription_unconfigured': 'Перед входом настройте подключение подписки на сервере ArcReel.',
++  'chatgpt_subscription_sign_in_steps': 'Эти команды разрешают фоновым задачам ArcReel использовать подписку ChatGPT. Выполните их в каталоге исходного кода ArcReel и укажите свои защищённые пути к файлам.',
++  'chatgpt_subscription_local_login': 'На компьютере с браузером укажите нужный прокси SOCKS5 в ARCREEL_CHATGPT_SOCKS_PROXY и выполните команду входа.',
++  'chatgpt_subscription_server_import': 'Передайте учётные данные по SSH. Импортируйте их от имени пользователя службы ArcReel в той же среде, затем обновите страницу.',
++  'chatgpt_subscription_openai_guide': 'Инструкция OpenAI для собственного сервера',
++  'chatgpt_subscription_models': 'Доступные текстовые модели',
++  'chatgpt_subscription_models_unavailable': 'Модели подписки сейчас недоступны. Проверьте прокси-сервер и обновите страницу.',
++  'chatgpt_subscription_no_models': 'Для этого аккаунта нет доступных моделей в списке.',
++  'chatgpt_subscription_load_failed': 'Не удалось проверить подписку ChatGPT. Обновите страницу и попробуйте снова.',
++  'chatgpt_subscription_logout': 'Отключить ChatGPT',
++  'chatgpt_subscription_logout_failed': 'Не удалось отключить ChatGPT. Попробуйте снова.',
++  'chatgpt_subscription_not_revoked': 'Подключение к ArcReel отключено. OpenAI не подтвердил отзыв доступа. Удалить подключение можно в настройках ChatGPT.',
++  'segment_storyboard_label': 'Раскадровка сегмента + H3 REF2VA',
++  'segment_storyboard_desc': 'Одна полная раскадровка на сегмент с генерацией по референсам H3 Prism',
++  'generate_segment_storyboard': 'Создать раскадровку сегмента',
++  'endpoint_minimax_voice_design_display': 'MiniMax (дизайн голоса)',
++  'voice_design_model': 'Модель дизайна голоса',
++  'global_bucket_label_default_voice_design_backend': 'Модель дизайна голоса',
++  'voice_design_action': 'Создать голос',
++  'voice_design_description': 'Описание голоса',
++  'voice_design_preview_hint': 'Используйте короткую реплику на 2–10 секунд чистой речи.',
++  'tool_name_browse_shared_bgm': 'Обзор общей библиотеки BGM',
++  'tool_name_register_shared_bgm': 'Зарегистрировать общий BGM в проекте',
+ } satisfies Record<keyof typeof enDashboard, string> & Record<string, string>;
+diff --git a/frontend/src/i18n/vi/dashboard.ts b/frontend/src/i18n/vi/dashboard.ts
+index 1f07e2071..345725da2 100644
+--- a/frontend/src/i18n/vi/dashboard.ts
++++ b/frontend/src/i18n/vi/dashboard.ts
+@@ -4552,4 +4552,30 @@ export default {
+   agent_cli_explicit_path_hint: "Phải là đường dẫn tuyệt đối đến tệp thực thi hiện có.",
+   agent_cli_clear_path: "Xóa ghi đè",
+   agent_cli_path_saved: "Đã lưu đường dẫn CLI.",
++  'chatgpt_subscription': 'Gói đăng ký ChatGPT',
++  'chatgpt_subscription_connected': 'Đã kết nối ChatGPT',
++  'chatgpt_subscription_disconnected': 'Chưa kết nối tài khoản ChatGPT',
++  'chatgpt_subscription_unconfigured': 'Hãy cấu hình kết nối gói đăng ký trên máy chủ ArcReel trước khi đăng nhập.',
++  'chatgpt_subscription_sign_in_steps': 'Các lệnh này cho phép tác vụ nền của ArcReel sử dụng gói đăng ký ChatGPT của bạn. Hãy chạy trong thư mục mã nguồn ArcReel và thay đường dẫn ví dụ bằng đường dẫn tệp riêng của bạn.',
++  'chatgpt_subscription_local_login': 'Trên máy tính đang chạy trình duyệt, đặt ARCREEL_CHATGPT_SOCKS_PROXY thành proxy SOCKS5 được chỉ định rồi chạy lệnh đăng nhập.',
++  'chatgpt_subscription_server_import': 'Truyền thông tin xác thực qua SSH. Nhập bằng tài khoản và môi trường của dịch vụ ArcReel, sau đó làm mới trang này.',
++  'chatgpt_subscription_openai_guide': 'Hướng dẫn của OpenAI cho máy chủ tự lưu trữ',
++  'chatgpt_subscription_models': 'Mô hình văn bản khả dụng',
++  'chatgpt_subscription_models_unavailable': 'Hiện không thể tải mô hình theo gói đăng ký. Hãy kiểm tra proxy máy chủ rồi làm mới.',
++  'chatgpt_subscription_no_models': 'Không có mô hình nào trong danh sách cho tài khoản này.',
++  'chatgpt_subscription_load_failed': 'Không thể kiểm tra gói đăng ký ChatGPT. Hãy làm mới để thử lại.',
++  'chatgpt_subscription_logout': 'Ngắt kết nối ChatGPT',
++  'chatgpt_subscription_logout_failed': 'Không thể ngắt kết nối ChatGPT. Hãy thử lại.',
++  'chatgpt_subscription_not_revoked': 'Đã ngắt kết nối khỏi ArcReel. OpenAI chưa xác nhận thu hồi quyền truy cập. Bạn có thể xóa kết nối trong cài đặt ChatGPT.',
++  'segment_storyboard_label': 'Bảng phân cảnh đoạn + H3 REF2VA',
++  'segment_storyboard_desc': 'Gắn một bảng phân cảnh hoàn chỉnh cho mỗi đoạn để tạo video tham chiếu với H3 Prism',
++  'generate_segment_storyboard': 'Tạo bảng phân cảnh đoạn',
++  'endpoint_minimax_voice_design_display': 'MiniMax (Thiết kế giọng)',
++  'voice_design_model': 'Mô hình thiết kế giọng',
++  'global_bucket_label_default_voice_design_backend': 'Mô hình thiết kế giọng',
++  'voice_design_action': 'Thiết kế giọng',
++  'voice_design_description': 'Mô tả giọng',
++  'voice_design_preview_hint': 'Dùng câu nghe thử ngắn, dài 2–10 giây khi đọc.',
++  'tool_name_browse_shared_bgm': 'Duyệt thư viện BGM dùng chung',
++  'tool_name_register_shared_bgm': 'Đăng ký BGM dùng chung vào dự án',
+ } satisfies Record<keyof typeof enDashboard, string>;
+diff --git a/frontend/src/i18n/zh/dashboard.ts b/frontend/src/i18n/zh/dashboard.ts
+index dbd1713f7..917b7e279 100644
+--- a/frontend/src/i18n/zh/dashboard.ts
++++ b/frontend/src/i18n/zh/dashboard.ts
+@@ -4548,4 +4548,30 @@ export default {
+   agent_cli_explicit_path_hint: "必须指向本机已存在的绝对可执行文件路径。",
+   agent_cli_clear_path: "清除覆盖",
+   agent_cli_path_saved: "CLI 路径配置已保存。",
++  'chatgpt_subscription': 'ChatGPT 订阅',
++  'chatgpt_subscription_connected': '已连接 ChatGPT',
++  'chatgpt_subscription_disconnected': '尚未连接 ChatGPT 账号',
++  'chatgpt_subscription_unconfigured': '登录前，请先在 ArcReel 服务端配置订阅连接',
++  'chatgpt_subscription_sign_in_steps': '这些命令会授权 ArcReel 后台任务使用你的 ChatGPT 订阅。请在 ArcReel 源码目录中运行，并将示例路径替换为自己的私有文件路径',
++  'chatgpt_subscription_local_login': '在运行浏览器的电脑上，将 ARCREEL_CHATGPT_SOCKS_PROXY 设为指定的 SOCKS5 代理，再运行登录命令',
++  'chatgpt_subscription_server_import': '通过 SSH 安全传输凭证，使用 ArcReel 服务的账号和运行环境导入，然后刷新此页',
++  'chatgpt_subscription_openai_guide': 'OpenAI 自托管服务端接入指南',
++  'chatgpt_subscription_models': '可用文本模型',
++  'chatgpt_subscription_models_unavailable': '暂时无法获取订阅模型，请检查服务端代理后刷新',
++  'chatgpt_subscription_no_models': '此账号暂无可列出的模型',
++  'chatgpt_subscription_load_failed': '无法读取 ChatGPT 订阅状态，请刷新重试',
++  'chatgpt_subscription_logout': '断开 ChatGPT 连接',
++  'chatgpt_subscription_logout_failed': '无法断开 ChatGPT 连接，请重试',
++  'chatgpt_subscription_not_revoked': 'ArcReel 已断开连接。OpenAI 尚未确认撤销授权，可到 ChatGPT 设置中移除此连接',
++  'segment_storyboard_label': 'Segment 故事板 + H3 REF2VA',
++  'segment_storyboard_desc': '为每段绑定一张完整故事板，使用 H3 Prism 参考生视频',
++  'generate_segment_storyboard': '生成本段故事板',
++  'endpoint_minimax_voice_design_display': 'MiniMax（音色设计）',
++  'voice_design_model': '音色设计模型',
++  'global_bucket_label_default_voice_design_backend': '音色设计模型',
++  'voice_design_action': '设计音色',
++  'voice_design_description': '声音描述',
++  'voice_design_preview_hint': '试听文本应简短，生成 2～10 秒清晰人声。',
++  'tool_name_browse_shared_bgm': '浏览共享 BGM 库',
++  'tool_name_register_shared_bgm': '登记共享 BGM 到项目',
+ } satisfies Record<keyof typeof enDashboard, string>;
+diff --git a/frontend/src/types/generation/presentation.ts b/frontend/src/types/generation/presentation.ts
+index 9ae65cb17..4abed5e6e 100644
+--- a/frontend/src/types/generation/presentation.ts
++++ b/frontend/src/types/generation/presentation.ts
+@@ -59,7 +59,7 @@ export interface PresentationReadModel {
+   subtitles: PresentationSubtitleCue[];
+   subtitle_basis: ArtifactBasisDescriptor;
+   presentation_basis: ArtifactBasisDescriptor;
+-  timing: "mechanical";
++  timing: "mechanical" | "recorded";
+   subtitles_adjustable: boolean;
+   subtitles_webvtt: string;
+ }
+diff --git a/frontend/src/types/project.ts b/frontend/src/types/project.ts
+index 66e0f09ca..15ce24bbe 100644
+--- a/frontend/src/types/project.ts
++++ b/frontend/src/types/project.ts
+@@ -195,6 +195,7 @@ export interface ProjectData {
+   character_voice_binding?: CharacterVoiceBinding;
+   narration_delivery?: NarrationDelivery;
+   audio_backend?: string | null;
++  voice_design_backend?: string | null;
+   narration_voice?: string | null;
+   narration_speed?: number | null;
+   source_language?: string | null;
+diff --git a/frontend/src/types/providers/provider.ts b/frontend/src/types/providers/provider.ts
+index 001154426..08511ee00 100644
+--- a/frontend/src/types/providers/provider.ts
++++ b/frontend/src/types/providers/provider.ts
+@@ -22,6 +22,14 @@ export interface SitePreset {
+   base_url: string;
+ }
+ 
++export interface ChatGPTSubscriptionStatus {
++  configured: boolean;
++  connected: boolean;
++  email: string | null;
++  models: { slug: string; display_name: string }[];
++  models_unavailable?: boolean;
++}
++
+ export interface ModelInfoResponse {
+   display_name: string;
+   media_type: string;
+diff --git a/frontend/src/types/system/system.ts b/frontend/src/types/system/system.ts
+index 19d918b01..2362cd193 100644
+--- a/frontend/src/types/system/system.ts
++++ b/frontend/src/types/system/system.ts
+@@ -33,6 +33,7 @@ export interface SystemConfigSettings {
+   default_image_backend_i2i?: string;
+   default_text_backend: string;
+   default_audio_backend?: string;
++  default_voice_design_backend?: string;
+   narration_voice?: string;
+   narration_speed?: number | null;
+   text_backend_simple: string;
+@@ -52,6 +53,7 @@ export interface SystemConfigOptions {
+   image_backends: string[];
+   text_backends: string[];
+   audio_backends?: string[];
++  voice_design_backends?: string[];
+   provider_names?: Record<string, string>;
+   model_names?: Record<string, string>;
+ }
+@@ -153,6 +155,7 @@ export interface SystemConfigPatch {
+   default_image_backend_i2i?: string;
+   default_text_backend?: string;
+   default_audio_backend?: string;
++  default_voice_design_backend?: string;
+   narration_voice?: string;
+   narration_speed?: number | null;
+   text_backend_simple?: string;

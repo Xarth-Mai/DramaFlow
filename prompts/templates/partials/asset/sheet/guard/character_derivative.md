@@ -1,0 +1,1 @@
+Keep the reference sheet’s existing view layout, background, framing and scale. Apply the named change consistently to every relevant view. Inherit the same face, hair, body proportions and all unaffected details from the base sheet.

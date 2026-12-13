@@ -1,10 +1,28 @@
 # ArcReel 生产发布
 
-papersite 的 ArcReel 使用 Podman 镜像，运行数据保存在宿主机的 /var/lib/arcreel-native。进程沿用 arcreel-native 的 UID/GID。容器绑定回环端口 1241 并使用宿主网络，以保留已有 SOCKS5 代理和反代入口。现有 runtime.env 由服务器维护
+papersite 的 ArcReel 使用 Podman 镜像，运行数据保存在宿主机的 `/var/lib/arcreel-native`。进程沿用 `arcreel-native` 的 UID/GID。容器绑定回环端口 `1241` 并使用宿主网络，以保留已有 SOCKS5 代理和反代入口。现有 `runtime.env` 由服务器维护
 
-发布使用经 verify-release-source.py 校验的 Git 归档和同源前端产物。装载镜像后先在独立数据副本和回环端口验证迁移、已有项目和 Agent。生产启动前保留一致性的数据库和项目快照，确认队列空闲，再切换至 arcreel-podman.service。/etc/arcreel-native/podman-release.env 指定 ARCREEL_IMAGE 和完整 ARCREEL_BUILD_COMMIT
+## 构建、更新与发布
 
-原 arcreel-native.service 和其源码目录保留供回滚。回滚先停止容器，根据实际迁移版本核对数据兼容性；若必须恢复发布前数据快照，先保全切换后新增内容。只有一个实例可以写生产数据。发布后核验健康提交号、原生工作流、MCP 和 Agent 运行时
+生产镜像直接从 DramaFlow 主仓库基于 [upstream.lock](../../upstream.lock) 和锁定依赖 [uv.lock](uv.lock) 从干净临时工作树构建，复用上游官方 `Dockerfile`，并在镜像标签记录 `org.dramaflow.upstream_commit`、`org.dramaflow.commit` 与 `org.dramaflow.build_id`
+
+```sh
+# 1. 校验补丁与测试
+python3 scripts/arcreel_build.py check-patches
+python3 scripts/arcreel_build.py test
+
+# 2. 构建生产镜像（自动写入 BUILD_COMMIT 与 OCI Labels）
+python3 scripts/arcreel_build.py build-image --tag localhost/dramaflow-arcreel:<release_tag>
+
+# 3. 升级上游前对候选提交执行非生产兼容性演练
+python3 scripts/arcreel_build.py upstream-check --commit <candidate_sha>
+```
+
+装载镜像后先在独立数据副本和回环端口验证数据库 Alembic 迁移、已有项目和 Agent。生产启动前保留一致性的 SQLite 数据库与项目快照（例如 `sqlite3 /var/lib/arcreel-native/arcreel.db ".backup ..."`），确认队列空闲，再切换至 `arcreel-podman.service`。`/etc/arcreel-native/podman-release.env` 指定 `ARCREEL_IMAGE` 和完整 `ARCREEL_BUILD_COMMIT`
+
+## 回滚与数据库兼容性
+
+原 `arcreel-native.service`、旧镜像（如 `localhost/dramaflow-arcreel:d5df21b`）及其数据快照保留供回滚。由于新架构引入 Alembic 合流迁移 `d8f1c3a4b9e2`（合流上游 `b44a905102ad` 与下游 `bc5f7e290a41`），新增 `agent_session_inputs` 表与 `batches.origin_input_command` 列，且历史项目目录在首次读取时由 v22 迁移至 v23，不可逆迁移禁止仅切回旧镜像。回滚必须先停止容器，保全切换后新增内容，恢复发布前一致的数据库与项目目录快照，再启动旧镜像并核对服务健康与任务状态。只有一个实例可以写生产数据。发布后核验健康提交号、原生工作流、MCP 和 Agent 运行时
 
 ## 上线通知
 

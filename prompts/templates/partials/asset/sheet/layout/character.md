@@ -1,0 +1,3 @@
+One landscape 16:9 character model sheet on seamless neutral gray. The left 40% shows a large, complete front view of the head, including crown, ears, and chin. Divide the remaining space into full-body front, exact 90-degree side, and back views, with the same scale, ground line and neutral posture. Fill each allotted region with the subject while preserving head and feet. Keep face, anatomy, outfit, shoes, hair, makeup, material and accessories identical across the views.
+
+If the design specifies a worn item, show its actual anatomical side and attachment point. Choose the side view that reveals the attachment. Use a small supporting detail only when the main views cannot resolve it.

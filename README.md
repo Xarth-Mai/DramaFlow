@@ -1,9 +1,31 @@
 # DramaFlow
 
-DramaFlow 管理 ArcReel 的原生部署和重启验收。`ArcReel/` 是独立 Git 检出，顶层由 DramaFlow 管理
+DramaFlow 是 ArcReel 增强版的唯一下游研发主仓库，采用「ArcReel 官方固定版本源码 + DramaFlow 独立增强包 + 最小必要补丁集」架构，不再长期同步维护完整定制 Fork
 
-- ArcReel Fork 为 `Xarth-Mai/ArcReel`，首个部署基线为 `v0.39.0`，上游为 `ArcReel/ArcReel`。[ArcReel 重启方案](docs/proposed/arcreel-restart.md)
-- `deploy/arcreel/` 保存原生 systemd 单元和旧 API 供应商配置迁移脚本。[systemd 单元](deploy/arcreel/arcreel-native.service) [迁移脚本](deploy/arcreel/migrate-provider-config.py)
-- 历史实验、资料归档、能力差距和回归用例从 [ArcReel 研发资料](research/README.md) 进入。分阶段恢复计划见 [历史能力恢复路线](docs/proposed/arcreel-capability-recovery.md)
+- 上游版本锁定：[upstream.lock](upstream.lock)（当前固定 `ArcReel/ArcReel` `429caaf6f4344ca5b02b0a6505ba01d434cb9790`）
+- 独立 Python 增强包：`dramaflow/`（`auth`、`providers`、`director`、`speech`、`bgm`、`management`）
+- 独立影视制作 Skills：`skills/`（`dramaflow-directing`、`dramaflow-h3-production`、`dramaflow-bgm-scoring`、`dramaflow-delivery-qc`，装配进上游 `agent_runtime_profile/.agents/skills/` 由原生 `profile_manifest` 自动物化）
+- 最小必要模板覆写与预设：`prompts/`、[drama_short.json](presets/drama_short.json)
+- 外部制作管理 Agent：[Hermes/](Hermes/README.md)（Arc 喵，使用原生 `get_pending_items` 与 `production_manager` 令牌）
+- 有序上游补丁集：[patches/README.md](patches/README.md)（7 个最小接入补丁，严格 `git apply --check` 校验）
+- 构建与更新工具：[scripts/arcreel_build.py](scripts/arcreel_build.py)（支持 `prepare`、`check-patches`、`test`、`build-image`、`upstream-check`）
+- 部署、迁移与回滚说明：[deploy/arcreel/README.md](deploy/arcreel/README.md)
+- 架构 Spec 与历史研发资料：[arcreel-native-decoupling-refactor.md](docs/implemented/arcreel-native-decoupling-refactor.md)、[research/README.md](research/README.md)
 
-旧版源码、文档和未提交文件已移出本目录，保存在同级私有归档 `DramaFlow-legacy-2026-12-03.3FPn4R/`
+## 常用命令
+
+```sh
+# 校验上游锁版本、7 个补丁、独立 Skills 与 Prompt 装配兼容性
+python3 scripts/arcreel_build.py check-patches
+
+# 从干净临时工作树装配并运行 DramaFlow + ArcReel 全量测试
+python3 scripts/arcreel_build.py test
+
+# 从干净临时工作树构建可追踪标签的 Podman 生产镜像
+python3 scripts/arcreel_build.py build-image --tag localhost/dramaflow-arcreel:latest
+
+# 对任意候选上游提交执行非破坏性补丁兼容性演练
+python3 scripts/arcreel_build.py upstream-check --commit <upstream_sha>
+```
+
+旧定制 Fork `Xarth-Mai/ArcReel` 的 `feat/arcreel-native` 分支（`d5df21b6`）已本地标记为 `archive/feat-arcreel-native-20261213` 留作历史归档，不再作为长期开发主线；旧版源码归档保留在同级目录 `DramaFlow-legacy-2026-12-03.3FPn4R/`

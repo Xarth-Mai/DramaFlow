@@ -1,0 +1,1097 @@
+diff --git a/lib/backends/audio_backends/base.py b/lib/backends/audio_backends/base.py
+index be785f3cc..7b8d2a49e 100644
+--- a/lib/backends/audio_backends/base.py
++++ b/lib/backends/audio_backends/base.py
+@@ -12,6 +12,7 @@ class AudioCapability(StrEnum):
+     """音频后端支持的能力枚举。"""
+ 
+     TEXT_TO_SPEECH = "text_to_speech"
++    VOICE_DESIGN = "voice_design"
+     SPEECH_SPEED = "speech_speed"
+ 
+ 
+@@ -24,6 +25,7 @@ class AudioSynthesisRequest:
+     voice: str
+     language_type: str = "Chinese"
+     speed: float | None = None
++    voice_design_prompt: str | None = None
+ 
+ 
+ @dataclass
+@@ -43,6 +45,7 @@ class AudioSynthesisResult:
+     input_tokens: int | None = None
+     audio_output_tokens: int | None = None
+     billed_characters: int | None = None
++    provider_request_id: str | None = None
+ 
+ 
+ class AudioBackend(Protocol):
+diff --git a/lib/backends/audio_backends/minimax.py b/lib/backends/audio_backends/minimax.py
+index d494ac70c..a9b0d0b8a 100644
+--- a/lib/backends/audio_backends/minimax.py
++++ b/lib/backends/audio_backends/minimax.py
+@@ -63,6 +63,7 @@ class MiniMaxAudioBackend:
+         *,
+         api_key: str | None = None,
+         model: str | None = None,
++        profile_model: str | None = None,
+         base_url: str | None = None,
+         provider_name: str = PROVIDER_MINIMAX,
+         http_timeout: float = SYNC_SUBMIT_TIMEOUT_SECONDS,
+@@ -71,6 +72,7 @@ class MiniMaxAudioBackend:
+         self._api_key = resolve_minimax_api_key(api_key)
+         self._base_url = minimax_text_base_url(base_url)
+         self._model = model or DEFAULT_MODEL
++        self._profile = endpoint_profile("minimax-tts", profile_model or self._model)
+         self._provider_name = provider_name
+         self._http_timeout = http_timeout
+         self._transport_layer = transport_layer
+@@ -88,11 +90,11 @@ class MiniMaxAudioBackend:
+         return {AudioCapability.TEXT_TO_SPEECH, AudioCapability.SPEECH_SPEED}
+ 
+     def list_voices(self) -> list[VoiceOption]:
+-        return list(endpoint_profile("minimax-tts", self._model).voices)
++        return list(self._profile.voices)
+ 
+     async def synthesize(self, request: AudioSynthesisRequest) -> AudioSynthesisResult:
+-        endpoint_profile("minimax-tts", self._model).validate(request.voice, request.speed)
+-        audio = await self._request_speech(request)
++        self._profile.validate(request.voice, request.speed)
++        audio, trace_id = await self._request_speech(request)
+         await run_noninterruptible_sync(request.output_path.write_bytes, audio)
+         logger.info("MiniMax 语音合成完成: %s", request.output_path)
+         return AudioSynthesisResult(
+@@ -100,9 +102,10 @@ class MiniMaxAudioBackend:
+             model=self._model,
+             text=request.text,
+             output_path=request.output_path,
++            provider_request_id=trace_id,
+         )
+ 
+-    async def _request_speech(self, request: AudioSynthesisRequest) -> bytes:
++    async def _request_speech(self, request: AudioSynthesisRequest) -> tuple[bytes, str | None]:
+         voice_setting: dict = {"voice_id": request.voice}
+         if request.speed is not None:
+             voice_setting["speed"] = request.speed
+@@ -132,4 +135,10 @@ class MiniMaxAudioBackend:
+                 provider=self._provider_name,
+                 include_provider_reason=False,
+             )
+-        return await run_noninterruptible_sync(lambda: _decode_audio(resp.json()))
++
++        def decode() -> tuple[bytes, str | None]:
++            body = resp.json()
++            trace_id = body.get("trace_id") if isinstance(body, dict) else None
++            return _decode_audio(body), trace_id if isinstance(trace_id, str) else None
++
++        return await run_noninterruptible_sync(decode)
+diff --git a/lib/backends/audio_profiles.py b/lib/backends/audio_profiles.py
+index f3ed314d2..65bd7fac3 100644
+--- a/lib/backends/audio_profiles.py
++++ b/lib/backends/audio_profiles.py
+@@ -2,10 +2,17 @@
+ 
+ from dataclasses import dataclass
+ 
++from arcreel_catalog_core import CatalogEntry
+ from lib.infra.api_errors import UnprocessableError
+ from lib.speech.narration_config import parse_tts_speed
+ 
+ 
++def audio_profile_model(endpoint: str, model_id: str, entry: CatalogEntry | None) -> str:
++    if endpoint == "minimax-tts" and entry is not None and entry.maker == "minimax":
++        return entry.name
++    return model_id
++
++
+ @dataclass(frozen=True)
+ class VoiceOption:
+     """音色目录条目。``id`` 是合成请求携带的 ``voice`` 参数值，``label`` 是给人看的展示名。"""
+diff --git a/lib/backends/builtin_endpoints.py b/lib/backends/builtin_endpoints.py
+index d71f71323..eddef4742 100644
+--- a/lib/backends/builtin_endpoints.py
++++ b/lib/backends/builtin_endpoints.py
+@@ -45,6 +45,7 @@ PROVIDER_ONLY_ENDPOINTS: Mapping[str, str] = {
+ CUSTOM_ONLY_ENDPOINTS: Mapping[str, str] = MappingProxyType(
+     {
+         "openai-tts": "audio",
++        "minimax-voice-design": "audio",
+         "openai-chat-image": "image",
+         "openai-images-edits": "image",
+         "openai-images-generations": "image",
+diff --git a/lib/backends/endpoint_prefill.py b/lib/backends/endpoint_prefill.py
+index 27620eaca..5cbca3148 100644
+--- a/lib/backends/endpoint_prefill.py
++++ b/lib/backends/endpoint_prefill.py
+@@ -17,7 +17,7 @@ _GEMINI_INTERACTIONS_ENDPOINTS = {
+ 
+ def _prefill_media_type(endpoint: str) -> str:
+     """名称推断的端点媒体类型，含仅供自定义供应商使用的 OpenAI TTS。"""
+-    if endpoint == "openai-tts":
++    if endpoint in {"openai-tts", "minimax-voice-design"}:
+         return "audio"
+     return BUILTIN_ENDPOINTS[endpoint].media_type
+ 
+@@ -377,6 +377,8 @@ def _infer_endpoint_by_name(model_id: str, discovery_format: str) -> str:
+         if "seedream" in lowered:
+             return image_endpoint_for_name("ark", model_id)
+         return "gemini-image" if discovery_format == "google" else "openai-images"
++    if lowered == "minimax-voice-design":
++        return "minimax-voice-design"
+     if _AUDIO_PATTERN.search(model_id) and not _ASR_PATTERN.search(model_id):
+         if _QWEN_AUDIO_TTS_PATTERN.search(model_id):
+             return "dashscope-speech-synthesizer"
+diff --git a/lib/backends/text_backends/openai_responses.py b/lib/backends/text_backends/openai_responses.py
+index 87f7f5347..b40f1b62a 100644
+--- a/lib/backends/text_backends/openai_responses.py
++++ b/lib/backends/text_backends/openai_responses.py
+@@ -10,7 +10,7 @@ from collections.abc import AsyncGenerator
+ from dataclasses import asdict
+ 
+ import httpx2
+-from openai import BadRequestError, UnprocessableEntityError
++from openai import AsyncOpenAI, BadRequestError, UnprocessableEntityError
+ from openai.types.responses import ResponseUsage
+ 
+ from lib.backends.openai_shared import create_openai_client
+@@ -46,15 +46,22 @@ class OpenAIResponsesTextBackend:
+         base_url: str | None = None,
+         transport_layer: TransportLayer | None = None,
+         provider_name: str = PROVIDER_OPENAI,
++        client: AsyncOpenAI | None = None,
++        send_max_output_tokens: bool = True,
+     ):
+-        self._client = create_openai_client(
+-            api_key=api_key,
+-            base_url=base_url,
+-            transport_layer=transport_layer,
+-            timeout=httpx2.Timeout(None, connect=CONNECT_TIMEOUT, pool=CONNECT_TIMEOUT),
++        self._client = (
++            client
++            if client is not None
++            else create_openai_client(
++                api_key=api_key,
++                base_url=base_url,
++                transport_layer=transport_layer,
++                timeout=httpx2.Timeout(None, connect=CONNECT_TIMEOUT, pool=CONNECT_TIMEOUT),
++            )
+         )
+         self._model = model or DEFAULT_MODEL
+         self._provider_name = provider_name
++        self._send_max_output_tokens = send_max_output_tokens
+         self._capabilities: set[TextCapability] = {
+             TextCapability.TEXT_GENERATION,
+             TextCapability.STRUCTURED_OUTPUT,
+@@ -90,7 +97,7 @@ class OpenAIResponsesTextBackend:
+         kwargs: dict = {"model": self._model, "input": input_items, "store": False}
+         if request.system_prompt:
+             kwargs["instructions"] = request.system_prompt
+-        if request.max_output_tokens is not None:
++        if self._send_max_output_tokens and request.max_output_tokens is not None:
+             kwargs["max_output_tokens"] = request.max_output_tokens
+         if request.response_schema is not None:
+             kwargs["text"] = {
+diff --git a/lib/backends/video_frame_slots.py b/lib/backends/video_frame_slots.py
+index 2bbe1154c..06e76a8ad 100644
+--- a/lib/backends/video_frame_slots.py
++++ b/lib/backends/video_frame_slots.py
+@@ -36,6 +36,7 @@ __all__ = [
+     "resolve_first_frame_aspect_ratio",
+     "resolve_video_capabilities",
+     "snapshot_request_capabilities",
++    "validate_video_prompt_length",
+     "video_request_conditions",
+ ]
+ 
+@@ -155,6 +156,13 @@ class FrameSlotPlan:
+     reference_start_index: int | None = None
+ 
+ 
++def validate_video_prompt_length(prompt: str | None, *, limit: int | None, provider: str, model: str) -> None:
++    if limit is not None and prompt is not None and len(prompt) > limit:
++        raise VideoCapabilityError(
++            "video_prompt_too_long", provider=provider, model=model, limit=limit, count=len(prompt)
++        )
++
++
+ def gate_video_request(
+     *,
+     caps: VideoCapabilities | None,
+@@ -194,15 +202,7 @@ def gate_video_request(
+     与 :func:`plan_frame_slots` 分离是有意的：校验会抛、组装是纯函数，两者调用时机不同——
+     校验须先于记账括号（硬失败要不扣费、不留 failed ApiCall 行），组装则可在其后按需进行。
+     """
+-    prompt_limit = None if caps is None else caps.max_prompt_chars
+-    if prompt_limit is not None and prompt is not None and len(prompt) > prompt_limit:
+-        raise VideoCapabilityError(
+-            "video_prompt_too_long",
+-            provider=provider,
+-            model=model,
+-            limit=prompt_limit,
+-            count=len(prompt),
+-        )
++    validate_video_prompt_length(prompt, limit=caps.max_prompt_chars if caps else None, provider=provider, model=model)
+ 
+     if caps is not None and not has_image and not caps.text_to_video:
+         raise VideoCapabilityError("video_capability_missing_t2v", provider=provider, model=model)
+diff --git a/lib/config/model_setting_keys.py b/lib/config/model_setting_keys.py
+index 1a7786e21..6508d4e88 100644
+--- a/lib/config/model_setting_keys.py
++++ b/lib/config/model_setting_keys.py
+@@ -15,6 +15,7 @@ GLOBAL_MODEL_SETTING_KEYS: tuple[str, ...] = (
+     "default_video_backend_i2v",
+     "default_video_backend_r2v",
+     "default_audio_backend",
++    "default_voice_design_backend",
+ )
+ 
+ PROJECT_MODEL_SETTING_KEYS: tuple[str, ...] = (
+@@ -26,6 +27,7 @@ PROJECT_MODEL_SETTING_KEYS: tuple[str, ...] = (
+     "video_provider_i2v",
+     "video_provider_r2v",
+     "audio_backend",
++    "voice_design_backend",
+ )
+ 
+ MODEL_SETTING_MEDIA_TYPES: dict[str, str] = {
+@@ -41,6 +43,8 @@ MODEL_SETTING_MEDIA_TYPES: dict[str, str] = {
+     "default_image_backend_t2i": "image",
+     "default_image_backend_i2i": "image",
+     "audio_backend": "audio",
++    "voice_design_backend": "audio",
++    "default_voice_design_backend": "audio",
+     "default_audio_backend": "audio",
+     "text_backend_simple": "text",
+     "text_backend_complex": "text",
+diff --git a/lib/config/tts.py b/lib/config/tts.py
+index 9f6a7af59..dbff54b86 100644
+--- a/lib/config/tts.py
++++ b/lib/config/tts.py
+@@ -4,7 +4,7 @@ from typing import Any
+ 
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+-from lib.backends.audio_profiles import AudioProfile, endpoint_profile
++from lib.backends.audio_profiles import AudioProfile, audio_profile_model, endpoint_profile
+ from lib.backends.builtin_endpoints import select_provider_endpoint
+ from lib.backends.providers import is_custom_provider, parse_provider_id
+ from lib.catalog import query as catalog
+@@ -33,12 +33,15 @@ async def model_profile(session: AsyncSession, provider: str, model: str) -> Aud
+     except ValueError as exc:
+         raise UnprocessableError("narration_tts_model_invalid") from exc
+     row = await repo.get_model_by_ids(db_id, model, media_type="audio")
+-    if row is None:
++    if row is None or not row.is_enabled:
+         raise UnprocessableError("narration_tts_model_invalid")
+     host = await repo.get_provider(db_id) if row.endpoint == "openai-tts" else None
++    entry = None
++    if row.endpoint == "minimax-tts":
++        entry = catalog.find_entry(model, media_type="audio", binding=catalog.binding_key(row.entry_binding, "audio"))
+     return endpoint_profile(
+         row.endpoint,
+-        model,
++        audio_profile_model(row.endpoint, model, entry),
+         custom_provider=True,
+         official_host=bool(host and is_official_openai_base_url(host.base_url)),
+     )
+diff --git a/lib/custom_provider/declarative_backend.py b/lib/custom_provider/declarative_backend.py
+index e94ebae36..732aeabbc 100644
+--- a/lib/custom_provider/declarative_backend.py
++++ b/lib/custom_provider/declarative_backend.py
+@@ -988,9 +988,7 @@ class DeclarativeVideoBackend(ProviderJobIdPersistenceMixin):
+             task_id=request.task_id,
+         )
+ 
+-    def _request_context(
+-        self, request: VideoGenerationRequest, *, require_declared_inputs: bool = False
+-    ) -> dict[str, object]:
++    def _request_context(self, request: VideoGenerationRequest) -> dict[str, object]:
+         return self._engine.request_context(
+             {
+                 "prompt": request.prompt,
+@@ -1001,14 +999,8 @@ class DeclarativeVideoBackend(ProviderJobIdPersistenceMixin):
+                 "generate_audio": request.generate_audio,
+                 "seed": request.seed,
+             },
+-            {
+-                "start_image": request.start_image,
+-                "end_image": request.end_image,
+-                "reference_images": request.reference_images,
+-                "reference_audio_files": request.reference_audio_files,
+-            },
++            {},
+             submitted_base_url=request.submitted_base_url,
+-            require_declared_inputs=require_declared_inputs,
+         )
+ 
+     async def _poll_download(
+diff --git a/lib/custom_provider/declarative_image_inputs.py b/lib/custom_provider/declarative_image_inputs.py
+index 28f562872..f3cc25aab 100644
+--- a/lib/custom_provider/declarative_image_inputs.py
++++ b/lib/custom_provider/declarative_image_inputs.py
+@@ -214,6 +214,10 @@ async def prepare_declarative_inputs(
+             if asset_uris is not None and asset_uris[index] is not None:
+                 continue
+             url_targets.append(("reference_images", index, Path(path)))
++    raw_audio = assets.get("reference_audio_files")
++    audio_paths = raw_audio if isinstance(raw_audio, list) else []
++    if "reference_audio_files" in url_sources:
++        url_targets.extend(("reference_audio_files", index, Path(path)) for index, path in enumerate(audio_paths))
+ 
+     issued_urls_by_slot: dict[tuple[str, int | None], str] = {}
+     issued_lease_ids: list[str] = []
+@@ -265,8 +269,6 @@ async def prepare_declarative_inputs(
+             remote_ref_indices=provider_asset_ref_indices,
+             model=model,
+         )
+-        raw_audio = assets.get("reference_audio_files")
+-        audio_paths = raw_audio if isinstance(raw_audio, list) else []
+         audio_data = (
+             await asyncio.to_thread(_audio_assets, audio_paths) if "reference_audio_files" in inline_sources else None
+         )
+@@ -278,7 +280,11 @@ async def prepare_declarative_inputs(
+             raw_val = assets.get(source)
+             prepared_asset: AssetData | str | Sequence[AssetData | str] | None
+             if source == "reference_audio_files":
+-                prepared_asset = audio_data
++                prepared_asset = (
++                    [issued_urls_by_slot[(source, index)] for index in range(len(audio_paths))] or None
++                    if eff == "url"
++                    else audio_data
++                )
+             elif source == "reference_images":
+                 if not ref_paths:
+                     prepared_asset = None
+diff --git a/lib/custom_provider/endpoints.py b/lib/custom_provider/endpoints.py
+index 1c31841de..42ac6b82c 100644
+--- a/lib/custom_provider/endpoints.py
++++ b/lib/custom_provider/endpoints.py
+@@ -27,6 +27,11 @@ from lib.backends.audio_backends.dashscope_speech_synthesizer import (
+ )
+ from lib.backends.audio_backends.gemini import GeminiAudioBackend
+ from lib.backends.audio_backends.minimax import MiniMaxAudioBackend
++from dramaflow.providers.minimax_voice_design import (
++    VOICE_DESIGN_ENDPOINT,
++    VOICE_DESIGN_PATH,
++    MiniMaxVoiceDesignBackend,
++)
+ from lib.backends.audio_backends.openai import OpenAIAudioBackend
+ from lib.backends.dashscope_shared import dashscope_native_base_url
+ from lib.backends.endpoint_prefill import infer_endpoint as infer_endpoint
+@@ -548,14 +553,19 @@ def _build_dashscope_tts(
+     return CustomAudioBackend(provider_id=provider.provider_id, delegate=delegate, model=model_id)
+ 
+ 
+-def _build_minimax_tts(
+-    provider, model_id: str, path_overrides: PathOverrides = NO_PATH_OVERRIDES
++def build_minimax_tts(
++    provider: ProviderConnection,
++    model_id: str,
++    path_overrides: PathOverrides = NO_PATH_OVERRIDES,
++    *,
++    profile_model: str | None = None,
+ ) -> CustomAudioBackend:
+     delegate = MiniMaxAudioBackend(
+         api_key=provider.api_key,
+         base_url=provider.base_url,
+         model=model_id,
+         provider_name=provider.provider_id,
++        profile_model=profile_model,
+         transport_layer=path_override_layer(
+             _MINIMAX_TTS_REQUESTS,
+             path_overrides,
+@@ -567,6 +577,25 @@ def _build_minimax_tts(
+     return CustomAudioBackend(provider_id=provider.provider_id, delegate=delegate, model=model_id)
+ 
+ 
++def _build_minimax_voice_design(
++    provider: ProviderConnection, model_id: str, path_overrides: PathOverrides = NO_PATH_OVERRIDES
++) -> CustomAudioBackend:
++    delegate = MiniMaxVoiceDesignBackend(
++        api_key=provider.api_key,
++        base_url=provider.base_url,
++        name=provider.provider_id,
++        model=model_id,
++        transport_layer=path_override_layer(
++            _MINIMAX_VOICE_DESIGN_REQUESTS,
++            path_overrides,
++            provider.base_url,
++            minimax_text_base_url(provider.base_url),
++            model_id,
++        ),
++    )
++    return CustomAudioBackend(provider_id=provider.provider_id, delegate=delegate, model=model_id)
++
++
+ def _build_gemini_tts(provider, model_id: str, path_overrides: PathOverrides = NO_PATH_OVERRIDES) -> CustomAudioBackend:
+     base_url = ensure_google_base_url(provider.base_url) or None
+     delegate = GeminiAudioBackend(
+@@ -695,6 +724,7 @@ _OPENROUTER_IMAGES_REQUESTS = _python_requests(
+     ("generate", "cp_request_generate", OPENROUTER_IMAGES_PATH),
+     ("model_catalog", "cp_request_model_catalog", OPENROUTER_MODELS_PATH),
+ )
++_MINIMAX_VOICE_DESIGN_REQUESTS = _python_requests("ensure_v1", ("generate", "cp_request_generate", VOICE_DESIGN_PATH))
+ _MINIMAX_TTS_REQUESTS = _python_requests("ensure_v1", ("generate", "cp_request_generate", "/t2a_v2"))
+ _GEMINI_GENERATE_REQUESTS = _python_requests(
+     "strip_version", ("generate", "cp_request_generate", "/v1beta/models/{{ model }}:generateContent")
+@@ -1236,6 +1266,16 @@ ENDPOINT_REGISTRY: dict[str, EndpointSpec] = {
+         metering_backend=GeminiInteractionsVideoBackend,
+         describe_video=GeminiInteractionsVideoBackend.describe_video_endpoint,
+     ),
++    VOICE_DESIGN_ENDPOINT: EndpointSpec(
++        key=VOICE_DESIGN_ENDPOINT,
++        media_type="audio",
++        family="minimax",
++        display_name_key="endpoint_minimax_voice_design_display",
++        request_method="POST",
++        request_path_template=f"/v1{VOICE_DESIGN_PATH}",
++        build_backend=_build_minimax_voice_design,
++        requests=_MINIMAX_VOICE_DESIGN_REQUESTS,
++    ),
+     "minimax-tts": EndpointSpec(
+         key="minimax-tts",
+         media_type="audio",
+@@ -1243,7 +1283,7 @@ ENDPOINT_REGISTRY: dict[str, EndpointSpec] = {
+         display_name_key="endpoint_minimax_tts_display",
+         request_method="POST",
+         request_path_template="/v1/t2a_v2",
+-        build_backend=_build_minimax_tts,
++        build_backend=build_minimax_tts,
+         requests=_MINIMAX_TTS_REQUESTS,
+     ),
+     "gemini-tts": EndpointSpec(
+diff --git a/lib/material/external_image_supply.py b/lib/material/external_image_supply.py
+index 3fc55dd3d..17d3dc257 100644
+--- a/lib/material/external_image_supply.py
++++ b/lib/material/external_image_supply.py
+@@ -89,8 +89,9 @@ PURPOSE_BY_HOLDER_KIND: dict[HolderKind, str] = {
+ }
+ VALID_LEASE_PURPOSES: frozenset[str] = frozenset(PURPOSE_BY_HOLDER_KIND.values())
+ 
+-_ALLOWED_EXTENSIONS: frozenset[str] = frozenset(IMAGE_CONTENT_TYPES)
+-_PUBLIC_RELAY_FILENAME_RE = re.compile(r"^([0-9a-f]{32})\.(png|jpg|jpeg|webp)$")
++_RELAY_CONTENT_TYPES = {**IMAGE_CONTENT_TYPES, ".wav": "audio/wav", ".mp3": "audio/mpeg"}
++_ALLOWED_EXTENSIONS: frozenset[str] = frozenset(_RELAY_CONTENT_TYPES)
++_PUBLIC_RELAY_FILENAME_RE = re.compile(r"^([0-9a-f]{32})\.(png|jpg|jpeg|webp|wav|mp3)$")
+ _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+ _RETRY_BASE = timedelta(minutes=5)
+ _RETRY_CAP = timedelta(hours=6)
+@@ -846,7 +847,7 @@ async def issue_external_image_url(
+         raise ValueError(f"unsupported lease purpose: {resolved_purpose!r}")
+     digest = _validate_digest(source.content_digest)
+     file_ext = _normalize_file_ext(source.file_ext)
+-    content_type = IMAGE_CONTENT_TYPES[file_ext]
++    content_type = _RELAY_CONTENT_TYPES[file_ext]
+ 
+     async with session_factory() as session:
+         connection = await ObjectStorageConnectionRepository(session).get()
+@@ -969,7 +970,7 @@ async def verify_and_read_public_relay(
+         return "denied", None
+ 
+     content_type = (
+-        lease.content_type if lease.content_type in IMAGE_CONTENT_TYPES.values() else "application/octet-stream"
++        lease.content_type if lease.content_type in _RELAY_CONTENT_TYPES.values() else "application/octet-stream"
+     )
+     return "ok", PublicRelayPayload(
+         lease_id=lease.lease_id,
+@@ -1278,7 +1279,7 @@ def _resolve_local_image_ext(path: Path, data: bytes) -> str:
+     if mime is not None and mime in _MIME_TO_IMAGE_EXT:
+         return _MIME_TO_IMAGE_EXT[mime]
+     suffix = path.suffix.lower()
+-    if suffix in IMAGE_CONTENT_TYPES:
++    if suffix in _RELAY_CONTENT_TYPES:
+         return suffix
+     return ".png"
+ 
+@@ -1332,7 +1333,7 @@ def _resolve_frozen_source_sync(
+     if direct is not None:
+         _project_path, work_file = direct
+         ext = work_file.extension or Path(work_file.path).suffix.lower()
+-        file_ext = normalize_media_extension(ext) if ext in IMAGE_CONTENT_TYPES else ".png"
++        file_ext = normalize_media_extension(ext) if ext in _RELAY_CONTENT_TYPES else ".png"
+         return FrozenImageSource(
+             content_digest=work_file.digest,
+             file_ext=file_ext,
+@@ -1350,7 +1351,7 @@ def _resolve_frozen_source_sync(
+             _project_path, work_file = remote
+             if hmac.compare_digest(work_file.digest, frozen_digest):
+                 ext = work_file.extension or Path(work_file.path).suffix.lower()
+-                file_ext = normalize_media_extension(ext) if ext in IMAGE_CONTENT_TYPES else ".png"
++                file_ext = normalize_media_extension(ext) if ext in _RELAY_CONTENT_TYPES else ".png"
+                 return FrozenImageSource(
+                     content_digest=frozen_digest,
+                     file_ext=file_ext,
+diff --git a/lib/references/reference_compression.py b/lib/references/reference_compression.py
+index 34199349a..75450a445 100644
+--- a/lib/references/reference_compression.py
++++ b/lib/references/reference_compression.py
+@@ -14,7 +14,7 @@ import contextlib
+ import logging
+ import shutil
+ import tempfile
+-from collections.abc import Generator
++from collections.abc import Collection, Generator
+ from dataclasses import dataclass
+ from enum import Enum
+ from io import BytesIO
+@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
+ 
+ DEFAULT_TOTAL_MAX_BYTES = 8 * 1024 * 1024
+ DEFAULT_SINGLE_MAX_BYTES = 4 * 1024 * 1024
++H3_PRISM_MODEL_ID = "h3-video-prism"
+ 
+ _LADDER: tuple[tuple[int, int], ...] = (
+     (2048, 92),
+@@ -51,6 +52,11 @@ class RefRole(Enum):
+ 
+     ARRAY = "array"
+     FRAME = "frame"
++    DETAIL = "detail"
++
++
++def last_ladder_step(roles: Collection[RefRole]) -> int:
++    return 1 if RefRole.DETAIL in roles and RefRole.ARRAY not in roles else LADDER_STEPS
+ 
+ 
+ @dataclass(frozen=True)
+@@ -124,9 +130,10 @@ def compress_single_at_step(
+       不因格式（PNG 等）强转，以最大限度保留首/尾帧像素（ADR：保证不使 Sora 像素匹配恶化）。
+     - ARRAY：按 ``step`` 取梯子档 (edge, q) 重编码为 JPEG/4:4:4；step==0 且原图已 JPEG +
+       小于透传阈值 + 尺寸合规则原样透传。
++    - DETAIL：优先发送原图，预算不足时只重编码一次，保持尺寸以及 q92/4:4:4。
+     """
+-    if role is RefRole.FRAME:
+-        if len(raw) <= single_max_bytes:
++    if role in (RefRole.FRAME, RefRole.DETAIL):
++        if len(raw) <= single_max_bytes and (role is RefRole.FRAME or step == 0):
+             return raw
+         return compress_image_bytes(
+             raw,
+@@ -168,6 +175,7 @@ def select_ladder_step(
+         ReferencePayloadFloorError: 压到地板仍超上限。
+     """
+     effective_single = min(limits.single_max_bytes, limits.total_max_bytes)
++    last_step = last_ladder_step(roles)
+     step = max(start_step, 0)
+     while True:
+         compressed = [
+@@ -176,11 +184,11 @@ def select_ladder_step(
+         ]
+         total = sum(len(b) for b in compressed)
+         single_ok = all(
+-            len(b) <= effective_single for b, role in zip(compressed, roles, strict=True) if role is RefRole.ARRAY
++            len(b) <= effective_single for b, role in zip(compressed, roles, strict=True) if role is not RefRole.FRAME
+         )
+         if total <= limits.total_max_bytes and single_ok:
+             return step, compressed
+-        if step >= LADDER_STEPS:
++        if step >= last_step:
+             raise ReferencePayloadFloorError()
+         step += 1
+ 
+diff --git a/lib/video_runtime/audio.py b/lib/video_runtime/audio.py
+index e90bd5fa8..05662a413 100644
+--- a/lib/video_runtime/audio.py
++++ b/lib/video_runtime/audio.py
+@@ -6,11 +6,14 @@
+ import asyncio
+ from collections.abc import Callable, Mapping
+ from dataclasses import dataclass, field
++from functools import partial
+ from typing import Any
+ 
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+ from lib.backends.audio_backends.base import AudioBackend
++from dramaflow.providers.minimax_voice_design import VOICE_DESIGN_ENDPOINT, VOICE_DESIGN_MODEL
++from lib.backends.audio_profiles import audio_profile_model
+ from lib.backends.backend_assembly.assembler import load_builtin_config
+ from lib.backends.backend_assembly.loaded_config import LoadedConfig
+ from lib.backends.backend_assembly.specs import get_provider_spec
+@@ -20,12 +23,13 @@ from lib.config.resolver import ConfigResolver, NoAvailableProviderError, Provid
+ from lib.custom_provider import is_custom_provider, make_provider_id, parse_provider_id
+ from lib.custom_provider.backends import CustomAudioBackend
+ from lib.custom_provider.endpoint_resolution import resolve_endpoint_spec
+-from lib.custom_provider.endpoints import BackendBuilder, ProviderConnectionSnapshot
++from lib.custom_provider.endpoints import BackendBuilder, ProviderConnectionSnapshot, build_minimax_tts
+ from lib.custom_provider.model_facts import model_entry
+ from lib.custom_provider.path_overrides import PathOverrides, effective_path_overrides
+ from lib.db.models.custom_provider import CustomProviderModel
+ from lib.db.repositories.custom_endpoint_repo import CustomEndpointRepository
+ from lib.db.repositories.custom_provider_repo import CustomProviderRepository
++from lib.speech.narration_config import parse_tts_backend
+ from lib.video_runtime.builtin import build_builtin_audio
+ 
+ 
+@@ -47,6 +51,7 @@ class CustomAudioSpec:
+     build_backend: BackendBuilder = field(compare=False, repr=False)
+     connection: ProviderConnectionSnapshot
+     paths: PathOverrides
++    profile_model: str
+ 
+ 
+ type AudioAssemblySpec = BuiltinAudioSpec | CustomAudioSpec
+@@ -68,6 +73,35 @@ class AudioRuntime:
+     async def resolve(self, project: dict | None, payload: dict | None = None) -> AudioTarget:
+         return await self._read(project=project, payload=payload)
+ 
++    async def resolve_voice_design(
++        self, project: Mapping[str, object] | None = None, *, pinned: str | None = None
++    ) -> AudioTarget:
++        async with self.resolver._open_session() as (session, settings):
++            configured = (
++                pinned
++                or (project or {}).get("voice_design_backend")
++                or await settings.get_setting("default_voice_design_backend")
++            )
++            repo = CustomProviderRepository(session)
++            if configured:
++                pair = parse_tts_backend(configured)
++                if pair is None or not is_custom_provider(pair[0]):
++                    raise ValueError("Voice Design requires a compatible custom-provider model")
++                row = await repo.get_model_by_ids(parse_provider_id(pair[0]), pair[1], media_type="audio")
++            else:
++                rows = [
++                    row
++                    for row in await repo.list_enabled_models_by_media_type("audio")
++                    if row.endpoint == VOICE_DESIGN_ENDPOINT and row.model_id == VOICE_DESIGN_MODEL
++                ]
++                row = rows[0] if len(rows) == 1 else None
++            if row is None or not row.is_enabled or row.endpoint != VOICE_DESIGN_ENDPOINT:
++                raise ValueError("No enabled Voice Design model selected")
++            spec = await _row_audio_spec(session, make_provider_id(row.provider_id), row)
++        if spec is None or not spec.connection.api_key:
++            raise ValueError("Voice Design provider is unavailable")
++        return AudioTarget(self.capture_generation(), spec.provider_id, spec.model_id, spec)
++
+     async def read_identity(self, project: dict | None, payload: dict | None = None) -> ProviderModel:
+         async with self.resolver.session() as resolver:
+             selected = await resolver.configured_audio_identity(project, payload)
+@@ -158,6 +192,7 @@ async def _row_audio_spec(session: AsyncSession, provider_id: str, row: CustomPr
+         endpoint.build_backend,
+         connection,
+         effective_path_overrides(row.path_overrides, endpoint.requests),
++        audio_profile_model(endpoint.key, row.model_id, entry),
+     )
+ 
+ 
+@@ -169,9 +204,9 @@ async def _custom_audio_spec(
+     repo = CustomProviderRepository(session)
+     row = await repo.get_model_by_ids(db_id, selected.model_id, media_type="audio")
+     spec = await _row_audio_spec(session, provider_id, row) if row is not None and row.is_enabled else None
+-    if spec is not None:
++    if spec is not None and spec.endpoint != VOICE_DESIGN_ENDPOINT:
+         return spec
+-    if not allow_default_fallback:
++    if spec is not None or not allow_default_fallback:
+         raise ValueError(f"custom audio model not found or disabled: {provider_id}/{selected.model_id}")
+     candidates: list[CustomAudioSpec] = []
+     for default_row in await repo.list_default_models(db_id, "audio"):
+@@ -179,7 +214,7 @@ async def _custom_audio_spec(
+             candidate = await _row_audio_spec(session, provider_id, default_row)
+         except ModelDiscontinuedError:
+             continue
+-        if candidate is not None:
++        if candidate is not None and candidate.endpoint != VOICE_DESIGN_ENDPOINT:
+             candidates.append(candidate)
+     if len(candidates) == 1:
+         return candidates[0]
+@@ -194,7 +229,7 @@ async def _automatic_audio_spec(session: AsyncSession) -> CustomAudioSpec:
+             spec = await _row_audio_spec(session, make_provider_id(row.provider_id), row)
+         except ModelDiscontinuedError:
+             continue
+-        if spec is not None:
++        if spec is not None and spec.endpoint != VOICE_DESIGN_ENDPOINT:
+             return spec
+     raise NoAvailableProviderError(
+         "没有设置 audio 默认模型。请在「全局设置 → 默认模型」中选择，或先在「全局设置 → 供应商」配置供应商。",
+@@ -204,7 +239,10 @@ async def _automatic_audio_spec(session: AsyncSession) -> CustomAudioSpec:
+ 
+ def _build_audio(spec: AudioAssemblySpec) -> AudioBackend:
+     if isinstance(spec, CustomAudioSpec):
+-        backend = spec.build_backend(spec.connection, spec.model_id, spec.paths)
++        builder = spec.build_backend
++        if builder is build_minimax_tts and spec.profile_model != spec.model_id:
++            builder = partial(build_minimax_tts, profile_model=spec.profile_model)
++        backend = builder(spec.connection, spec.model_id, spec.paths)
+         if not isinstance(backend, CustomAudioBackend):
+             raise ValueError(f"expected audio endpoint: {spec.endpoint}")
+         return backend
+diff --git a/lib/video_runtime/model_test.py b/lib/video_runtime/model_test.py
+index 521013810..92072bbe5 100644
+--- a/lib/video_runtime/model_test.py
++++ b/lib/video_runtime/model_test.py
+@@ -46,6 +46,8 @@ from lib.db.repositories.custom_endpoint_repo import CustomEndpointRepository
+ from lib.db.repositories.custom_provider_repo import CustomProviderRepository
+ from lib.infra.api_errors import ApiError, BadGatewayError, NotFoundError
+ from lib.infra.async_thread import run_noninterruptible_sync, run_sync_transaction
++from dramaflow.auth.chatgpt_subscription import SubscriptionError
++from dramaflow.auth.text_adapter import CHATGPT_SUBSCRIPTION_PROVIDER
+ from lib.video_runtime.audio import BuiltinAudioSpec, CustomAudioSpec, assemble_audio, resolve_audio_spec_for_model
+ from lib.video_runtime.text import BuiltinTextSpec, CustomTextSpec, assemble_text, resolve_text_spec_for_model
+ 
+@@ -194,7 +196,7 @@ async def _probe_text_model(
+             error_code="unsupported",
+             message=_t("model_test_unsupported_no_backend"),
+         )
+-    except ValueError as exc:
++    except (SubscriptionError, ValueError) as exc:
+         if "disabled" in str(exc).lower():
+             return ModelTestResult(
+                 success=False,
+@@ -221,15 +223,14 @@ async def _probe_text_model(
+                 error_code="invalid_config",
+                 message=_t("missing_credentials"),
+             )
+-    else:
+-        if not (spec.connection.base_url or "").strip():
+-            return ModelTestResult(
+-                success=False,
+-                media_type="text",
+-                latency_ms=None,
+-                error_code="invalid_config",
+-                message=_t("endpoint_test_provider_base_url_required"),
+-            )
++    elif isinstance(spec, CustomTextSpec) and not (spec.connection.base_url or "").strip():
++        return ModelTestResult(
++            success=False,
++            media_type="text",
++            latency_ms=None,
++            error_code="invalid_config",
++            message=_t("endpoint_test_provider_base_url_required"),
++        )
+ 
+     started = time.perf_counter()
+     try:
+@@ -455,7 +456,9 @@ async def run_saved_model_test(
+     """
+     effective_ledger = ledger or Ledger(session_factory=getattr(resolver, "_session_factory", None))
+ 
+-    if is_custom_provider(provider_id):
++    if provider_id == CHATGPT_SUBSCRIPTION_PROVIDER:
++        media_type: MediaType = "text"
++    elif is_custom_provider(provider_id):
+         try:
+             db_id = parse_provider_id(provider_id)
+         except ValueError as exc:
+diff --git a/lib/video_runtime/text.py b/lib/video_runtime/text.py
+index 30ec83f8c..5c7044f07 100644
+--- a/lib/video_runtime/text.py
++++ b/lib/video_runtime/text.py
+@@ -37,6 +37,13 @@ from lib.custom_provider.path_overrides import PathOverrides, effective_path_ove
+ from lib.db.models.custom_provider import CustomProviderModel
+ from lib.db.repositories.custom_endpoint_repo import CustomEndpointRepository
+ from lib.db.repositories.custom_provider_repo import CustomProviderRepository
++from dramaflow.auth.text_adapter import (
++    CHATGPT_SUBSCRIPTION_PROVIDER,
++    SubscriptionTextBackend,
++    SubscriptionTextSpec,
++    list_available_subscription_models,
++    resolve_subscription_text_spec,
++)
+ from lib.project.project_manager import get_project_manager
+ from lib.video_runtime.builtin import build_builtin_text
+ 
+@@ -61,7 +68,7 @@ class CustomTextSpec:
+     paths: PathOverrides
+ 
+ 
+-type TextAssemblySpec = BuiltinTextSpec | CustomTextSpec
++type TextAssemblySpec = BuiltinTextSpec | CustomTextSpec | SubscriptionTextSpec
+ 
+ 
+ @dataclass(frozen=True)
+@@ -155,6 +162,8 @@ async def _resolve_text_spec_bound(
+     task_type: TextTaskType | None = None,
+     allow_default_fallback: bool = True,
+ ) -> TextAssemblySpec:
++    if selected.provider_id == CHATGPT_SUBSCRIPTION_PROVIDER:
++        return await resolve_subscription_text_spec(selected)
+     if is_custom_provider(selected.provider_id):
+         async with bound._open_session() as (session, _):
+             return await _custom_text_spec(session, selected, allow_default_fallback=allow_default_fallback)
+@@ -182,7 +191,10 @@ async def inspect_text_model_capabilities(
+     allow_default_fallback: bool = False,
+ ) -> TextModelCapabilities:
+     """求值文本模型的端点协议与生效推理强度能力（不加载凭据，设置页、保存校验与试跑同源）。"""
+-    if selected is None or is_custom_provider(selected.provider_id):
++    if selected is not None and selected.provider_id == CHATGPT_SUBSCRIPTION_PROVIDER:
++        subscription = await resolve_subscription_text_spec(selected)
++        snapshot, endpoint = subscription.snapshot, subscription.endpoint
++    elif selected is None or is_custom_provider(selected.provider_id):
+         async with resolver.session() as bound, bound._open_session() as (session, _):
+             spec = (
+                 await _automatic_text_spec(session)
+@@ -375,10 +387,13 @@ class AssembledTextBackend:
+ 
+ def _build_text(spec: TextAssemblySpec) -> TextBackend:
+     model = spec.snapshot.model_id
+-    if isinstance(spec, CustomTextSpec):
+-        backend = spec.build_backend(spec.connection, model, spec.paths)
+-        if not isinstance(backend, CustomTextBackend):
++    if isinstance(spec, SubscriptionTextSpec):
++        backend: TextBackend = SubscriptionTextBackend(model, spec.session)
++    elif isinstance(spec, CustomTextSpec):
++        custom_backend = spec.build_backend(spec.connection, model, spec.paths)
++        if not isinstance(custom_backend, CustomTextBackend):
+             raise ValueError(f"expected text endpoint: {spec.endpoint}")
++        backend = custom_backend
+     else:
+         backend = build_builtin_text(
+             spec.config, model, spec.snapshot.provider_id, spec.registry_backend, endpoint=spec.endpoint
+diff --git a/packages/arcreel-market-core/src/arcreel_market_core/endpoint_definition/validator.py b/packages/arcreel-market-core/src/arcreel_market_core/endpoint_definition/validator.py
+index 1cb6fcbc7..af87af9c0 100644
+--- a/packages/arcreel-market-core/src/arcreel_market_core/endpoint_definition/validator.py
++++ b/packages/arcreel-market-core/src/arcreel_market_core/endpoint_definition/validator.py
+@@ -560,7 +560,7 @@ class _SemanticChecker:
+             if source not in self._rules.input_sources:
+                 self.errors.append(self._media_type_mismatch(join_path(join_path("inputs", name), "source"), source))
+             encoding = str(declaration.get("encoding"))
+-            if encoding == "url" and source not in IMAGE_INPUT_SOURCES:
++            if encoding == "url" and source not in {*IMAGE_INPUT_SOURCES, "reference_audio_files"}:
+                 self._error(
+                     join_path(join_path("inputs", name), "encoding"),
+                     DefinitionErrorCode.INPUT_ENCODING_NOT_ALLOWED,
+diff --git a/packages/arcreel-market-core/tests/endpoint_definition/test_endpoint_definition_validator.py b/packages/arcreel-market-core/tests/endpoint_definition/test_endpoint_definition_validator.py
+index 95234f532..a6fc799fb 100644
+--- a/packages/arcreel-market-core/tests/endpoint_definition/test_endpoint_definition_validator.py
++++ b/packages/arcreel-market-core/tests/endpoint_definition/test_endpoint_definition_validator.py
+@@ -390,13 +390,14 @@ class TestUrlInputEncoding:
+         assert diagnostics.valid
+         assert diagnostics.errors == ()
+ 
+-    def test_url_encoding_is_rejected_on_reference_audio_files(self):
++    def test_url_encoding_is_accepted_on_reference_audio_files(self):
+         definition = custom_endpoint_definition()
++        definition["submit"]["body"].pop("image", None)
+         definition["inputs"] = {"voices": {"source": "reference_audio_files", "encoding": "url"}}
+         definition["submit"]["body"]["voices"] = [{"$each": {"in": "inputs.voices", "as": "v", "item": "{{ v }}"}}]
+         definition["capabilities"] = {"reference_audio_mode": "direct", "max_reference_audio_count": 2}
+ 
+         diagnostics = validate_definition(definition)
+ 
+-        assert not diagnostics.valid
+-        assert ("inputs.voices.encoding", "input_encoding_not_allowed") in _codes(diagnostics)
++        assert diagnostics.valid
++        assert diagnostics.errors == ()
+diff --git a/server/app.py b/server/app.py
+index e53b9c7c1..fd2d34afa 100644
+--- a/server/app.py
++++ b/server/app.py
+@@ -559,6 +559,9 @@ app.include_router(
+ )
+ app.include_router(tasks.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["任务队列"])
+ app.include_router(providers.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["供应商管理"])
++app.include_router(
++    providers.subscription_router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["供应商管理"]
++)
+ app.include_router(
+     provider_models.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["供应商管理"]
+ )
+diff --git a/server/routers/providers/custom_providers.py b/server/routers/providers/custom_providers.py
+index 799c02505..e8af18d5b 100644
+--- a/server/routers/providers/custom_providers.py
++++ b/server/routers/providers/custom_providers.py
+@@ -119,6 +119,7 @@ _BACKEND_SETTING_KEYS = (
+     "default_image_backend_i2i",
+     "default_text_backend",
+     "default_audio_backend",
++    "default_voice_design_backend",
+     "text_backend_simple",
+     "text_backend_complex",
+ )
+@@ -126,6 +127,7 @@ _BACKEND_SETTING_KEYS = (
+ _PROJECT_BACKEND_KEYS = (
+     "video_backend",
+     "audio_backend",
++    "voice_design_backend",
+     "image_provider_t2i",
+     "image_provider_i2i",
+     "default_image_backend",
+diff --git a/server/routers/providers/providers.py b/server/routers/providers/providers.py
+index ac25a2eef..4d540e4d7 100644
+--- a/server/routers/providers/providers.py
++++ b/server/routers/providers/providers.py
+@@ -55,6 +55,8 @@ from lib.generation.video_request_facts import ResolutionOverride, VideoRequestF
+ from lib.i18n import render_message, translate_or
+ from lib.infra.api_errors import BadRequestError, UnprocessableError
+ from lib.infra.async_thread import run_sync_transaction
++from dramaflow.auth.router import subscription_router
++from dramaflow.auth.text_adapter import CHATGPT_SUBSCRIPTION_PROVIDER, list_available_subscription_models
+ from lib.infra.data_root_layout import DataRootLayout
+ from server.http.auth import reject_embedded_agent
+ from server.http.dependencies import get_config_service
+@@ -485,6 +487,33 @@ async def list_providers(
+                 **_vendor_metadata(s.name, locale, fallback_name=s.display_name),
+             )
+         )
++    subscription_models = await list_available_subscription_models()
++    if subscription_models:
++        vendor = VENDOR_REGISTRY["openai"]
++        providers.append(
++            ProviderSummary(
++                id=CHATGPT_SUBSCRIPTION_PROVIDER,
++                display_name="ChatGPT",
++                description="ChatGPT subscription",
++                vendor_id=vendor.id,
++                vendor_name=translate_or("provider_vendor_openai", vendor.display_name, locale),
++                vendor_icon=vendor.icon_key,
++                default_billing_mode="subscription",
++                status="ready",
++                media_types=["text"],
++                capabilities=[],
++                credential_count=1,
++                models={
++                    model["slug"]: ModelInfoResponse(
++                        display_name=model["display_name"],
++                        media_type="text",
++                        capabilities=[],
++                        default=False,
++                    )
++                    for model in subscription_models
++                },
++            )
++        )
+     return ProvidersListResponse(providers=providers)
+ 
+ 
+diff --git a/server/routers/system/system_config.py b/server/routers/system/system_config.py
+index d0e3c537f..ca5d75102 100644
+--- a/server/routers/system/system_config.py
++++ b/server/routers/system/system_config.py
+@@ -22,6 +22,8 @@ from pydantic import BaseModel
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+ from lib.agent.session_config import has_any_agent_source
++from dramaflow.auth.text_adapter import CHATGPT_SUBSCRIPTION_PROVIDER, list_available_subscription_models
++from dramaflow.providers.minimax_voice_design import VOICE_DESIGN_ENDPOINT
+ from lib.app_version import PYPROJECT_PATH, load_app_version
+ from lib.backends.generation_type_buckets import (
+     BUCKETS_BY_MEDIA_TYPE,
+@@ -53,7 +55,7 @@ from lib.infra.httpx_shared import get_http_client
+ from lib.infra.logging_utils import redact_diagnostic_text
+ from lib.market.sources import PROXY_PREFIX_SETTING
+ from lib.speech.narration_config import parse_tts_backend
+-from lib.video_runtime.audio import default_narration_tts
++from lib.video_runtime.audio import AudioRuntime, default_narration_tts
+ from lib.video_runtime.text import inspect_text_model_capabilities, run_text_model_test
+ from server.http.auth import reject_embedded_agent
+ from server.http.dependencies import get_config_service
+@@ -79,6 +81,7 @@ class _OptionsDict(TypedDict):
+     image_backends: list[str]
+     text_backends: list[str]
+     audio_backends: list[str]
++    voice_design_backends: list[str]
+     provider_names: dict[str, str]
+     model_names: dict[str, str]
+ 
+@@ -88,6 +91,7 @@ _MEDIA_TO_OPTION_LIST = {
+     "image": "image_backends",
+     "text": "text_backends",
+     "audio": "audio_backends",
++    "voice_design": "voice_design_backends",
+ }
+ 
+ 
+@@ -258,7 +262,9 @@ async def _enumerate_candidates(
+             candidates.append(
+                 _ModelCandidate(
+                     option=f"{pid}/{model.model_id}",
+-                    media_type=endpoint_spec.media_type,
++                    media_type="voice_design"
++                    if endpoint_spec.key == VOICE_DESIGN_ENDPOINT
++                    else endpoint_spec.media_type,
+                     fit=custom_model_bucket_fit(
+                         endpoint=model.endpoint,
+                         model_id=model.model_id,
+@@ -275,6 +281,18 @@ async def _enumerate_candidates(
+     except Exception:
+         logger.warning("Failed to enumerate custom provider candidates", exc_info=True)
+ 
++    subscription_models = await list_available_subscription_models()
++    if subscription_models:
++        provider_names[CHATGPT_SUBSCRIPTION_PROVIDER] = "ChatGPT"
++        candidates.extend(
++            _ModelCandidate(
++                option=f"{CHATGPT_SUBSCRIPTION_PROVIDER}/{model['slug']}",
++                media_type="text",
++                fit=BucketFit("text"),
++                display_name=model["display_name"],
++            )
++            for model in subscription_models
++        )
+     return candidates, provider_names
+ 
+ 
+@@ -421,6 +439,7 @@ async def _build_options(svc: ConfigService, session: AsyncSession, locale: str
+         "image_backends": [],
+         "text_backends": [],
+         "audio_backends": [],
++        "voice_design_backends": [],
+     }
+     for candidate in candidates:
+         key = _MEDIA_TO_OPTION_LIST.get(candidate.media_type)
+@@ -432,6 +451,7 @@ async def _build_options(svc: ConfigService, session: AsyncSession, locale: str
+         image_backends=by_media["image_backends"],
+         text_backends=by_media["text_backends"],
+         audio_backends=by_media["audio_backends"],
++        voice_design_backends=by_media["voice_design_backends"],
+         provider_names=provider_names,
+         model_names=_model_names(candidates),
+     )
+@@ -469,6 +489,7 @@ class SystemConfigPatchRequest(BaseModel):
+     default_image_backend_i2i: str | None = None
+     default_text_backend: str | None = None
+     default_audio_backend: str | None = None
++    default_voice_design_backend: str | None = None
+     narration_voice: str | None = None
+     narration_speed: float | None = None
+     market_github_proxy_prefix: str | None = None
+@@ -518,6 +539,7 @@ async def get_system_config(
+         "default_image_backend_i2i": all_s.get("default_image_backend_i2i", ""),
+         "default_text_backend": all_s.get("default_text_backend", ""),
+         "default_audio_backend": all_s.get("default_audio_backend", ""),
++        "default_voice_design_backend": all_s.get("default_voice_design_backend", ""),
+         "narration_voice": all_s.get("narration_voice", "") if all_s.get("default_audio_backend") else "",
+         "narration_speed": narration_speed if all_s.get("default_audio_backend") else None,
+         "video_generate_audio": video_generate_audio,
+@@ -896,6 +918,14 @@ async def patch_system_config(
+ 
+     if patch.get("default_audio_backend"):
+         validate_backend_value(patch["default_audio_backend"].strip(), "default_audio_backend")
++    if "default_voice_design_backend" in patch:
++        design_backend = str(patch["default_voice_design_backend"] or "").strip()
++        if design_backend:
++            try:
++                await AudioRuntime(ConfigResolver(async_session_factory)).resolve_voice_design(pinned=design_backend)
++            except ValueError as exc:
++                raise UnprocessableError("voice_design_model_unavailable") from exc
++        await svc.set_setting("default_voice_design_backend", design_backend)
+     await patch_global_tts(svc, session, patch)
+ 
+     for backend_key in (
+diff --git a/server/services/project/backend_validation.py b/server/services/project/backend_validation.py
+index 2702676c7..064141056 100644
+--- a/server/services/project/backend_validation.py
++++ b/server/services/project/backend_validation.py
+@@ -16,6 +16,7 @@ from lib.config.resolver import (
+     resolve_text_reasoning_effort_value,
+     split_provider_model_pair,
+ )
++from dramaflow.auth.text_adapter import CHATGPT_SUBSCRIPTION_PROVIDER
+ from lib.infra.api_errors import BadRequestError, UnprocessableError
+ 
+ 
+@@ -37,9 +38,11 @@ def validate_backend_value(value: str, field_name: str) -> None:
+     if "/" not in value:
+         raise BadRequestError("invalid_backend_format").with_diagnostic(f"field: {field_name}")
+     provider_id, model_id = value.split("/", 1)
++    expected_media_type = MODEL_SETTING_MEDIA_TYPES.get(field_name)
++    if provider_id == CHATGPT_SUBSCRIPTION_PROVIDER and expected_media_type == "text" and model_id.strip():
++        return
+     if provider_id not in PROVIDER_REGISTRY and not provider_id.startswith("custom-"):
+         raise BadRequestError("unknown_provider", value=provider_id).with_diagnostic(f"field: {field_name}")
+-    expected_media_type = MODEL_SETTING_MEDIA_TYPES.get(field_name)
+     if expected_media_type is not None:
+         model_info = catalog.get_model(provider_id, model_id)
+         if model_info is not None and model_info.media_type != expected_media_type:

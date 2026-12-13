@@ -3,5 +3,9 @@
 /.wecom-credentials
 /.tokenhub-credentials
 __pycache__/
+*.egg-info/
+/.venv/
+/.pytest_cache/
+/.ruff_cache/
 
 /research/archive/

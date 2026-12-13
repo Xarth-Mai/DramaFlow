@@ -1,0 +1,292 @@
+diff --git a/lib/bgm/library.py b/lib/bgm/library.py
+index 60fe0d074..422ff6cbb 100644
+--- a/lib/bgm/library.py
++++ b/lib/bgm/library.py
+@@ -52,6 +52,7 @@ class BgmTrack(BaseModel):
+     gain_db: float
+     content_digest: str = Field(min_length=1)
+     uploaded_at: str
++    shared_id: str | None = None
+ 
+     @property
+     def gain(self) -> float:
+diff --git a/lib/bgm/service.py b/lib/bgm/service.py
+index 323ac78e8..aa2551043 100644
+--- a/lib/bgm/service.py
++++ b/lib/bgm/service.py
+@@ -6,7 +6,9 @@
+ """
+ 
+ import asyncio
++import os
+ import secrets
++import shutil
+ import unicodedata
+ from datetime import UTC, datetime
+ from pathlib import Path
+@@ -29,6 +31,7 @@ from lib.bgm.library import (
+     read_bgm_library,
+ )
+ from lib.bgm.loudness import LoudnessMeasurementError, measure_integrated_loudness
++from dramaflow.bgm.shared_catalog import load_shared_bgm_catalog, resolve_shared_bgm_file
+ from lib.infra.async_thread import run_sync_transaction
+ from lib.infra.content_digest import sha256_file
+ from lib.infra.ffmpeg import FfmpegUnavailableError, ffmpeg_executable
+@@ -44,6 +47,7 @@ type BgmErrorCode = Literal[
+     "bgm_invalid_audio",
+     "bgm_silent",
+     "bgm_ffmpeg_unavailable",
++    "bgm_shared_not_found",
+ ]
+ 
+ 
+@@ -125,6 +129,94 @@ class BgmLibraryService:
+             await asyncio.to_thread(staged.unlink, missing_ok=True)  # hard-delete: temp -- 上传暂存文件
+         return track
+ 
++    async def register_shared(
++        self,
++        project_name: str,
++        shared_id: str,
++        *,
++        catalog_root: Path | None = None,
++    ) -> tuple[BgmTrack, bool]:
++        """将共享曲库中的一首 BGM 登记到项目；同共享 ID 或同内容指纹已存在时直接复用，优先硬链接避免重复落盘。"""
++        project_dir = await asyncio.to_thread(self._project_dir, project_name)
++        catalog = await asyncio.to_thread(load_shared_bgm_catalog, catalog_root)
++        shared = catalog.get(shared_id)
++        if shared is None:
++            raise BgmError("bgm_shared_not_found", f"共享 BGM 库中不存在「{shared_id}」", shared_id=shared_id)
++        source_path = await asyncio.to_thread(resolve_shared_bgm_file, shared, catalog_root)
++        if source_path is None:
++            raise BgmError(
++                "bgm_shared_not_found",
++                f"共享 BGM「{shared_id}」的音频文件缺失：{shared.file}",
++                shared_id=shared_id,
++            )
++        extension = source_path.suffix.lower()
++        if extension not in BGM_EXTENSIONS:
++            raise BgmError(
++                "bgm_unsupported_type",
++                f"BGM 只支持 {', '.join(BGM_EXTENSIONS)}，收到 {extension or '无扩展名'}",
++                ext=extension,
++                allowed=", ".join(BGM_EXTENSIONS),
++            )
++
++        existing = await asyncio.to_thread(
++            self._find_existing_shared, project_name, project_dir, shared.id, shared.content_digest
++        )
++        if existing is not None:
++            return existing, True
++
++        bgm_dir = project_dir / BGM_DIR
++        bgm_id = f"bgm-{secrets.token_hex(4)}"
++        staged = bgm_dir / f".{bgm_id}.{secrets.token_hex(4)}.shared{extension}"
++        await asyncio.to_thread(bgm_dir.mkdir, exist_ok=True)
++        try:
++            await run_sync_transaction(self._stage_shared_file, source_path, staged)
++            digest = await asyncio.to_thread(sha256_file, staged)
++            if digest == shared.content_digest and shared.integrated_lufs > SILENCE_LOUDNESS_LUFS:
++                duration_us = shared.duration_us
++                integrated = shared.integrated_lufs
++                gain_db = shared.gain_db
++            else:
++                try:
++                    ffmpeg = await asyncio.to_thread(ffmpeg_executable)
++                except FfmpegUnavailableError as exc:
++                    raise BgmError("bgm_ffmpeg_unavailable", f"随包 ffmpeg 不可用，无法测量 BGM 响度：{exc}") from exc
++                duration_us = await self._duration_us(staged)
++                integrated = round(await self._loudness(ffmpeg, staged, duration_us), 2)
++                gain_db = loudness_gain_db(integrated)
++            track = BgmTrack(
++                id=bgm_id,
++                name=bgm_display_name(f"{shared.title}{extension}"),
++                file=bgm_file_path(bgm_id, extension),
++                duration_us=duration_us,
++                integrated_lufs=integrated,
++                gain_db=gain_db,
++                content_digest=digest,
++                uploaded_at=_utc_now(),
++                shared_id=shared.id,
++            )
++            await run_sync_transaction(self._commit, project_name, project_dir, staged, track)
++        finally:
++            await asyncio.to_thread(staged.unlink, missing_ok=True)  # hard-delete: temp -- 共享登记暂存文件
++        return track, False
++
++    def _find_existing_shared(
++        self, project_name: str, project_dir: Path, shared_id: str, content_digest: str
++    ) -> BgmTrack | None:
++        project = self._load_project(project_name)
++        for existing in read_bgm_library(project).values():
++            if (
++                existing.shared_id == shared_id or existing.content_digest == content_digest
++            ) and (project_dir / existing.file).is_file():
++                return existing
++        return None
++
++    @staticmethod
++    def _stage_shared_file(source: Path, staged: Path) -> None:
++        try:
++            os.link(source, staged)
++        except OSError:
++            shutil.copyfile(source, staged)
++
+     async def _duration_us(self, path: Path) -> int:
+         try:
+             probe = await probe_media(path, spawn=self._spawn)
+diff --git a/lib/edit_timeline/store.py b/lib/edit_timeline/store.py
+index 1f4e5fd9c..87bc5615c 100644
+--- a/lib/edit_timeline/store.py
++++ b/lib/edit_timeline/store.py
+@@ -180,13 +180,20 @@ def read_timeline_document(
+     if not is_timeline_id(timeline_id):
+         return None
+     path = project_dir / EDIT_TIMELINES_DIRNAME / f"episode_{episode}" / f"{timeline_id}.json"
+-    if not path.is_file():
+-        return None
+-    try:
+-        document = _parse_document(path, read_bytes)
+-    except EditTimelineError:
+-        return None
+-    return document if document.episode == episode else None
++    candidates = (
++        (path,)
++        if path.is_file()
++        else (directory / path.name for _, directory in episode_timeline_dirs(project_dir, episode))
++    )
++    for candidate in candidates:
++        if not candidate.is_file():
++            continue
++        try:
++            document = _parse_document(candidate, read_bytes)
++        except EditTimelineError:
++            return None
++        return document if document.episode == episode else None
++    return None
+ 
+ 
+ __all__ = [
+diff --git a/lib/final_cut/ffmpeg_render.py b/lib/final_cut/ffmpeg_render.py
+index 593a39ecd..fb8325f89 100644
+--- a/lib/final_cut/ffmpeg_render.py
++++ b/lib/final_cut/ffmpeg_render.py
+@@ -35,8 +35,14 @@ from lib.subtitle_style.font import SUBTITLE_FONT_FILE
+ 
+ AUDIO_SAMPLE_RATE = 48_000
+ 
+-MIX_LIMIT = 0.891251
+-"""混音限幅器的上限（线性幅度，约 −1 dBFS），给 AAC 编码的峰值过冲留出余量。"""
++MIX_LIMIT = 0.812831
++"""混音限幅器的上限（线性幅度，约 −1.8 dBFS），吸收 AAC 编码的帧间真峰值过冲，使最终输出 True Peak ≤ −1 dBTP。"""
++
++BGM_DUCK_SIDECHAIN_FILTER = "highpass=f=250,lowpass=f=3200"
++"""触发 BGM 自动压低的人声主频带（250–3200 Hz），减少低频环境轰鸣或高频杂音误触发。"""
++
++BGM_DUCK_COMPRESSOR = "sidechaincompress=threshold=0.04:ratio=4:attack=25:release=320:makeup=1:knee=4"
++"""对白/旁白活跃时对 BGM 轨施加的自动闪避参数：人声开口时下压约 6–8 dB，停顿与无对白段平滑回升，兼顾短剧音乐存在感与对白清晰度。"""
+ 
+ ACCEPTANCE_TOLERANCE_SECONDS = 0.1
+ """验收时音视频流时长与剪辑时间线时长之间允许的最大偏差。"""
+@@ -217,16 +223,21 @@ def audio_mix_args(
+     *,
+     narrations: Sequence[NarrationInput] = (),
+     bgm: Sequence[BgmInput] = (),
++    duck_bgm: bool = True,
+ ) -> list[str]:
+     """整集混音参数：以静音垫底，每个有声片段按帧边界落位、按原声音量缩放；旁白配音从起点所在的帧边界起
+-    原音量叠加；BGM 从起点所在的帧边界起按增益与音量叠加并淡入淡出，相加后限幅，整体截到成片时长。"""
++    原音量叠加；BGM 从起点所在的帧边界起按增益与音量叠加并淡入淡出，有前景人声时经人声频带侧链柔和压低，
++    相加后限幅，整体截到成片时长。"""
+     fps = plan.profile.fps
+     total_samples = _samples(plan.total_frames, fps)
+     inputs: list[str] = ["-f", "lavfi", "-i", f"anullsrc=r={AUDIO_SAMPLE_RATE}:cl=stereo"]
+     chains = [f"[0:a]atrim=end_sample={total_samples}[base]"]
+-    labels = ["[base]"]
++    fg_labels: list[str] = []
++    bgm_labels: list[str] = []
++    next_index = 1
+     for planned in (item for item in plan.clips if _audible(item)):
+-        index = len(labels)
++        index = next_index
++        next_index += 1
+         inputs += ["-ss", _seconds(planned.clip.source_in_us), *local_file_input(planned.clip.video_path)]
+         chains.append(
+             f"[{index}:a:0]aresample={AUDIO_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,"
+@@ -234,24 +245,51 @@ def audio_mix_args(
+             f"volume={planned.clip.source_volume:.4f},"
+             f"adelay=delays={_samples(planned.start_frame, fps)}S:all=1[a{index}]"
+         )
+-        labels.append(f"[a{index}]")
++        fg_labels.append(f"[a{index}]")
+     for narration in narrations:
+-        index = len(labels)
++        index = next_index
++        next_index += 1
+         inputs += local_file_input(narration.path)
+         start = _samples(plan.profile.frame_at(narration.start_us), fps)
+         chains.append(
+             f"[{index}:a:0]aresample={AUDIO_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,"
+             f"asetpts=PTS-STARTPTS,adelay=delays={start}S:all=1[a{index}]"
+         )
+-        labels.append(f"[a{index}]")
++        fg_labels.append(f"[a{index}]")
+     for item in bgm:
+-        index = len(labels)
++        index = next_index
++        next_index += 1
+         inputs += ["-ss", _seconds(item.source_in_us), *local_file_input(item.path)]
+         chains.append(_bgm_chain(index, item, _samples(plan.profile.frame_at(item.start_us), fps)))
+-        labels.append(f"[a{index}]")
+-    if len(labels) == 1:
++        bgm_labels.append(f"[a{index}]")
++
++    if not fg_labels and not bgm_labels:
+         chains = [f"[0:a]atrim=end_sample={total_samples}[mix]"]
++    elif duck_bgm and fg_labels and bgm_labels:
++        if len(fg_labels) == 1:
++            chains.append(f"{fg_labels[0]}asplit=2[fg_out][fg_raw]")
++        else:
++            chains.append(
++                f"{''.join(fg_labels)}amix=inputs={len(fg_labels)}:duration=longest:normalize=0:dropout_transition=0,"
++                "asplit=2[fg_out][fg_raw]"
++            )
++        chains.append(f"[fg_raw]{BGM_DUCK_SIDECHAIN_FILTER}[fg_sc]")
++        if len(bgm_labels) == 1:
++            bgm_bus = bgm_labels[0]
++        else:
++            chains.append(
++                f"{''.join(bgm_labels)}amix=inputs={len(bgm_labels)}:duration=longest:normalize=0:dropout_transition=0[bgm_bus]"
++            )
++            bgm_bus = "[bgm_bus]"
++        chains.append(f"{bgm_bus}[fg_sc]{BGM_DUCK_COMPRESSOR}[bgm_ducked]")
++        chains.append(
++            "[base][fg_out][bgm_ducked]amix=inputs=3:duration=first:normalize=0:dropout_transition=0,"
++            # 只压超限的峰：关闭自动电平，补偿前视延迟以免整条音轨后移。
++            f"alimiter=limit={MIX_LIMIT}:level=false:latency=true,"
++            f"atrim=end_sample={total_samples}[mix]"
++        )
+     else:
++        labels = ["[base]", *fg_labels, *bgm_labels]
+         chains.append(
+             f"{''.join(labels)}amix=inputs={len(labels)}:duration=first:normalize=0:dropout_transition=0,"
+             # 只压超限的峰：关闭自动电平，补偿前视延迟以免整条音轨后移。
+diff --git a/server/agent_toolset/edit_timelines.py b/server/agent_toolset/edit_timelines.py
+index ce04fc97d..0ca6c2c0d 100644
+--- a/server/agent_toolset/edit_timelines.py
++++ b/server/agent_toolset/edit_timelines.py
+@@ -1,5 +1,6 @@
+ """剪辑时间线工具的声明：查询（列表/详情/修订/BGM）、生命周期管理（新建/改名/回滚/删除）与批量编辑。"""
+ 
++from dramaflow.bgm.tools import SHARED_BGM_TOOLS
+ from server.agent_toolset.declaration import BLOCKED, ToolDeclaration, ToolRisk
+ from server.services.presentation.edit_timelines import (
+     CreateTimelineRequest,
+@@ -104,6 +105,7 @@ EDIT_TIMELINE_TOOLS = (
+     RESTORE_TIMELINE_REVISION,
+     DELETE_TIMELINE,
+     EDIT_TIMELINE,
++    *SHARED_BGM_TOOLS,
+ )
+ 
+ __all__ = [

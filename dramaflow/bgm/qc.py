@@ -1,0 +1,231 @@
+"""BGM 与成片音频的程序化审查：存在性、区间、重叠、授权、响度、峰值与异常静音。"""
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from dramaflow.bgm.shared_catalog import load_shared_bgm_catalog
+from lib.bgm.library import read_bgm_library
+from lib.edit_timeline.bgm import bgm_clip_length_us
+from lib.edit_timeline.model import EditTimelineContent
+from lib.infra.ffmpeg import local_file_input
+from lib.infra.media_probe import MediaProbeError, probe_media
+from lib.infra.subprocess_deadline import Spawner, run_with_deadline
+
+_INTEGRATED_RE = re.compile(r"Integrated loudness:\s*\n\s*I:\s*(-?\d+(?:\.\d+)?|-inf)\s*LUFS")
+_TRUE_PEAK_RE = re.compile(r"True peak:\s*\n\s*Peak:\s*(-?\d+(?:\.\d+)?|-inf)\s*dBFS")
+_LRA_RE = re.compile(r"Loudness range:\s*\n\s*LRA:\s*(-?\d+(?:\.\d+)?)\s*LU")
+_SILENCE_RE = re.compile(r"silence_end:\s*(\d+(?:\.\d+)?)\s*\|\s*silence_duration:\s*(\d+(?:\.\d+)?)")
+
+
+@dataclass(frozen=True, slots=True)
+class BgmQcFinding:
+    severity: Literal["error", "warning"]
+    code: str
+    message: str
+    clip_id: str | None = None
+    bgm_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ExportAudioQcReport:
+    passed: bool
+    has_video: bool
+    has_audio: bool
+    duration_seconds: float | None
+    integrated_lufs: float | None
+    true_peak_dbtp: float | None
+    loudness_range_lu: float | None
+    long_silences: tuple[tuple[float, float], ...]
+    findings: tuple[BgmQcFinding, ...]
+
+
+def audit_timeline_bgm(
+    project_dir: Path,
+    project: Mapping[str, Any],
+    content: EditTimelineContent,
+    duration_us: int,
+    *,
+    catalog_root: Path | None = None,
+    require_jianying_license: bool = False,
+) -> tuple[BgmQcFinding, ...]:
+    """程序化核查时间线上的 BGM 片段：素材存在性、时间范围、重叠与授权合规。"""
+    findings: list[BgmQcFinding] = []
+    library = read_bgm_library(project)
+    catalog = load_shared_bgm_catalog(catalog_root)
+
+    ordered = sorted(content.bgm, key=lambda c: (c.start_us, c.id))
+    prev_end = -1
+    prev_id: str | None = None
+
+    for clip in ordered:
+        track = library.get(clip.bgm_id)
+        if track is None or not (project_dir / track.file).is_file():
+            findings.append(
+                BgmQcFinding(
+                    severity="error",
+                    code="bgm_missing",
+                    message=f"BGM 片段 {clip.id} 引用的素材 {clip.bgm_id} 不存在或文件缺失",
+                    clip_id=clip.id,
+                    bgm_id=clip.bgm_id,
+                )
+            )
+        else:
+            if clip.out_us > track.duration_us:
+                findings.append(
+                    BgmQcFinding(
+                        severity="error",
+                        code="bgm_source_out_of_range",
+                        message=f"BGM 片段 {clip.id} 截取终点 {clip.out_us / 1e6:.2f}s 超出素材时长 {track.duration:.2f}s",
+                        clip_id=clip.id,
+                        bgm_id=clip.bgm_id,
+                    )
+                )
+            if track.shared_id:
+                shared = catalog.get(track.shared_id)
+                if shared is not None:
+                    if not shared.source.commercial_allowed:
+                        findings.append(
+                            BgmQcFinding(
+                                severity="error",
+                                code="bgm_license_not_commercial",
+                                message=f"共享 BGM {shared.id} 未确认商业授权",
+                                clip_id=clip.id,
+                                bgm_id=clip.bgm_id,
+                            )
+                        )
+                    if require_jianying_license and not shared.source.jianying_draft_allowed:
+                        findings.append(
+                            BgmQcFinding(
+                                severity="error",
+                                code="bgm_license_no_jianying_redistribution",
+                                message=f"共享 BGM {shared.id} 授权不允许在剪映草稿中分发原始音频文件",
+                                clip_id=clip.id,
+                                bgm_id=clip.bgm_id,
+                            )
+                        )
+
+        if clip.start_us >= duration_us:
+            findings.append(
+                BgmQcFinding(
+                    severity="warning",
+                    code="bgm_past_timeline_end",
+                    message=f"BGM 片段 {clip.id} 起点 {clip.start_us / 1e6:.2f}s 超出时间线末尾 {duration_us / 1e6:.2f}s",
+                    clip_id=clip.id,
+                    bgm_id=clip.bgm_id,
+                )
+            )
+
+        clip_end = clip.start_us + bgm_clip_length_us(clip)
+        if prev_id is not None and clip.start_us < prev_end:
+            findings.append(
+                BgmQcFinding(
+                    severity="error",
+                    code="bgm_overlap",
+                    message=f"BGM 片段 {clip.id} 与 {prev_id} 在 {clip.start_us / 1e6:.2f}s 处重叠",
+                    clip_id=clip.id,
+                    bgm_id=clip.bgm_id,
+                )
+            )
+        prev_end = max(prev_end, clip_end)
+        prev_id = clip.id
+
+    return tuple(findings)
+
+
+async def audit_exported_audio(
+    ffmpeg: str,
+    media_path: Path,
+    *,
+    max_true_peak_dbtp: float = -0.8,
+    min_lufs: float = -28.0,
+    max_lufs: float = -10.0,
+    silence_threshold_db: float = -50.0,
+    max_silence_seconds: float = 5.0,
+    spawn: Spawner | None = None,
+) -> ExportAudioQcReport:
+    """对导出的成片 MP4 执行音视频完整性、响度、True Peak 与异常静音检查。"""
+    findings: list[BgmQcFinding] = []
+    try:
+        probe = await probe_media(media_path, spawn=spawn)
+    except MediaProbeError as exc:
+        findings.append(BgmQcFinding("error", "media_unreadable", f"导出文件无法解码探测：{exc}"))
+        return ExportAudioQcReport(False, False, False, None, None, None, None, (), tuple(findings))
+
+    video = probe.first_stream("video")
+    audio = probe.first_stream("audio")
+    has_video = video is not None and (video.duration_seconds or 0) > 0
+    has_audio = audio is not None and (audio.duration_seconds or 0) > 0
+    duration_s = audio.duration_seconds if audio is not None else (video.duration_seconds if video else None)
+    if not has_video or not has_audio:
+        findings.append(BgmQcFinding("error", "missing_av_stream", f"导出文件缺少音视频流（video={has_video}, audio={has_audio}）"))
+        return ExportAudioQcReport(False, has_video, has_audio, duration_s, None, None, None, (), tuple(findings))
+
+    result = await run_with_deadline(
+        [
+            ffmpeg,
+            "-hide_banner",
+            "-nostdin",
+            "-nostats",
+            *local_file_input(media_path),
+            "-vn",
+            "-af",
+            f"ebur128=peak=true:framelog=quiet,silencedetect=noise={silence_threshold_db}dB:d={max_silence_seconds}",
+            "-f",
+            "null",
+            "-",
+        ],
+        deadline_seconds=90.0 + (duration_s or 0) * 0.5,
+        capture_stderr=True,
+        spawn=spawn,
+    )
+    stderr = result.stderr.decode(errors="replace")
+    if result.returncode != 0:
+        findings.append(BgmQcFinding("error", "audio_decode_failed", f"音频解码或响度分析失败：{stderr.strip()[-300:]}"))
+        return ExportAudioQcReport(False, has_video, has_audio, duration_s, None, None, None, (), tuple(findings))
+
+    m_i = _INTEGRATED_RE.findall(stderr)
+    m_tp = _TRUE_PEAK_RE.findall(stderr)
+    m_lra = _LRA_RE.findall(stderr)
+    integrated = None if not m_i else (-99.0 if m_i[-1] == "-inf" else float(m_i[-1]))
+    true_peak = None if not m_tp else (-99.0 if m_tp[-1] == "-inf" else float(m_tp[-1]))
+    lra = float(m_lra[-1]) if m_lra else None
+    silences = tuple((round(float(end) - float(dur), 2), round(float(dur), 2)) for end, dur in _SILENCE_RE.findall(stderr))
+
+    if integrated is None or integrated <= -70.0:
+        findings.append(BgmQcFinding("error", "audio_silent", f"成片音频整体近乎无声（{integrated} LUFS）"))
+    elif integrated < min_lufs or integrated > max_lufs:
+        findings.append(
+            BgmQcFinding("warning", "loudness_out_of_range", f"成片积分响度 {integrated:.1f} LUFS 超出参考范围 [{min_lufs}, {max_lufs}]")
+        )
+    if true_peak is not None and true_peak > max_true_peak_dbtp:
+        findings.append(
+            BgmQcFinding("warning", "true_peak_high", f"成片 True Peak {true_peak:.2f} dBTP 超过上限 {max_true_peak_dbtp} dBTP")
+        )
+    for start_s, dur_s in silences:
+        findings.append(
+            BgmQcFinding("warning", "unexpected_silence", f"成片在 {start_s:.1f}s 处出现长达 {dur_s:.1f}s 的静音段")
+        )
+
+    passed = not any(f.severity == "error" for f in findings)
+    return ExportAudioQcReport(
+        passed=passed,
+        has_video=has_video,
+        has_audio=has_audio,
+        duration_seconds=round(duration_s, 3) if duration_s is not None else None,
+        integrated_lufs=round(integrated, 2) if integrated is not None else None,
+        true_peak_dbtp=round(true_peak, 2) if true_peak is not None else None,
+        loudness_range_lu=round(lra, 2) if lra is not None else None,
+        long_silences=silences,
+        findings=tuple(findings),
+    )
+
+
+__all__ = [
+    "BgmQcFinding",
+    "ExportAudioQcReport",
+    "audit_exported_audio",
+    "audit_timeline_bgm",
+]

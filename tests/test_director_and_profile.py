@@ -196,7 +196,7 @@ def test_dramaflow_curated_style_group_and_cn_cg_template():
     assert "dramaflow" in grouped
     assert [item["id"] for item in grouped["dramaflow"]] == ["dramaflow_cn_cg"]
     prompt = resolve_template_prompt("dramaflow_cn_cg")
-    assert "Chinese 3D CG" in prompt
+    assert "Chinese 3D donghua CG" in prompt
     arcreel_root = Path(
         __import__("os").environ.get("ARCREEL_ROOT")
         or Path(__file__).resolve().parents[1] / "tmp" / "assembled-arcreel"

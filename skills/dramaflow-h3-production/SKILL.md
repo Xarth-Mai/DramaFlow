@@ -1,35 +1,36 @@
 ---
 name: dramaflow-h3-production
-description: DramaFlow H3 REF2VA 多镜头视频执行规范、整段故事板规划与审图、角色音色设计及送模前校验清单。在剧情参考生视频项目的故事板、角色声音与 H3 视频生产时加载。
+description: Mandatory DramaFlow H3 REF2VA multi-shot video execution standard, segment storyboard planning and review, character voice design, dynamic vocal layering, and pre-submission checklist. Load before storyboarding, voice sample creation, or H3 video generation on drama reference-video projects.
 ---
 
-# DramaFlow H3 多镜头与角色声音生产规范
+# DramaFlow H3 Multi-Shot & Character Voice Production Standard
 
-本 Skill 定义剧情短剧在参考生视频（`reference_video` + `grid_storyboard`）路线下的故事板、角色参考音频与 H3 REF2VA 执行标准。完整提示词语法、单镜可演节拍与中文语速预算见 [references/h3-production-standard.md](references/h3-production-standard.md)。
+This skill is **mandatory** for short-drama `reference_video` + `grid_storyboard` production. Full prompt syntax, playable per-shot beats, and Mandarin speech-rate planning references: [references/h3-production-standard.md](references/h3-production-standard.md).
 
-## 1. 剧情短剧角色声音策略
+## 1. Short-Drama Character Voice Strategy
 
-- **原生人声优先**：剧情参考生视频项目默认开启视频原声，角色绑定 `reference_audio`，所有对白与角色心声由视频模型原生演绎，不走独立 TTS 旁白轨。
-- **角色参考音频资产化**：将每个出场说话人的参考音频作为正式角色资产准备，优先调用 `generate_character_voice_sample` 传入角色声线 `description` 与简短中文试听 `text`（通过音色设计模型生成 2–10 秒干净单人试听样本），审核通过后确认绑定。
-- **单声线与心声一致性**：
-  - 同一角色跨段、跨集严格复用已确认的基础参考音频。
-  - 角色心声使用 `[Native inner monologue] At MM:SS.mmm, @[角色]{原文}` 明确归属，保持画内人物闭口微表情表演，禁止用无归属通用旁白替代。
-  - 明确区分 `[Spoken dialogue]`（画内对白）、`[Native inner monologue]`（原生心声）、`[Off-screen dialogue]`（画外对话）、`[Flashback voice]`（回忆声）与 `[Character voice-over]`（角色画外叙述）。
-  - 注意单次 H3 请求参考音频数量（最多 3 段）与总时长（最多 15 秒）上限；超出时按叙事边界拆分单元。
+- **Native vocal audio first**: drama reference-video projects enable native video audio by default and bind `reference_audio` per character. All dialogue, inner monologue, and protagonist voice-over are performed natively by the video model rather than routed to a separate TTS narration track.
+- **Character voice samples as formal assets**: prepare each speaking character's reference audio before video generation by calling `generate_character_voice_sample` with a clear voice `description` and short audition `text` (generating a clean 2–10s solo sample via the voice-design model), then confirm and bind it.
+- **Voice consistency, continuous cadence, and vocal layering**:
+  - Reuse each character's confirmed base `reference_audio` across all units, costume derivatives, and episodes.
+  - Attribute private thoughts with `[Native inner monologue] At MM:SS.mmm, @[Character]{exact words}` and first-person protagonist narration with `[Character voice-over] At MM:SS.mmm, @[Protagonist]{exact words}`, keeping the on-screen character's lips naturally closed; never substitute unattributed generic narration.
+  - Keep `[Spoken dialogue]`, `[Native inner monologue]`, `[Off-screen dialogue]`, `[Flashback voice]`, and `[Character voice-over]` distinct.
+  - **Dynamic vocal layering & continuous pacing**: bridge non-dialogue action or transitions with protagonist `[Character voice-over]`. When protagonist voice-over overlaps with off-screen or background speech, state the foreground/background loudness hierarchy explicitly in English (for example: crisp close-mic foreground protagonist voice-over overpowering muffled, lower-volume off-screen shouting behind a closed door, then dipping voice-over to cut into crisp foreground dialogue or cutting straight back to foreground voice-over on a reveal).
+  - Respect H3 request limits (max 3 reference audio clips, max 15s total reference audio); split units at natural narrative boundaries if exceeded.
 
-## 2. 整段故事板（Segment Storyboard）规划与审图
+## 2. Segment Storyboard Planning & Review
 
-- 每个视频单元（Segment）的所有内部镜头绘制在一张有序宫格整板上，作为参考附件送入 H3，生成的视频仍为满幅连续画面。
-- 每格只取该镜最能证明叙事目的的单一清晰定格，复用确认后的角色造型、场景地标与道具状态；机位背后人物仅以画内视线或画外声表达，避免把未出镜角色强行画进该格。
-- 送入 H3 前必须审查故事板：核对角色脸型/服装是否漂移、同场相邻镜头动作相位与手势视线是否连贯、道具持有侧与数量是否正确。局部瑕疵优先使用图像编辑局部修图（系统通过 `edit_parent_basis` 保留其当前性，无需整板重画）。
+- Draw all internal shots of a video unit on one ordered grid sheet as a reference attachment for H3; the generated video remains full-frame continuous footage.
+- Each panel captures the single clearest decisive instant proving that shot's narrative purpose, reusing confirmed character looks, set landmarks, and prop states. Express behind-camera characters through on-screen eyelines or off-screen speech rather than forcing them into the panel.
+- Inspect every storyboard before submitting to H3: verify face/wardrobe consistency, adjacent-shot action phase and eyeline continuity, and prop custody/count. Fix localized defects with targeted image editing (preserving currency via `edit_parent_basis` instead of redrawing the entire sheet).
 
-## 3. H3 执行稿编写与送模前核查
+## 3. H3 Prompt Authoring & Pre-Submission Audit
 
-- **语言规范**：摄影、机位、动作、表演、连续性与声场指令使用清晰准确的英文；全部对白、角色心声、必需画面文字与已登记资产名严格保留原文。
-- **默认禁用视频模型自带配乐**：除非剧情明确要求画内实景音乐，否则默认禁止 H3 自动生成持续背景配乐，把配乐留给后期共享 BGM 混音。
-- **提交前逐项核验**：通过 `get_prompt_preview` 与 `preview_video_generation` 复核：
-  1. 完整编译后字符数 ≤ 7,000（或生效端点的更低上限），建议控制在 ~6,500 字符以内留余量。
-  2. `<Subject N>`、`@图片N` 与 `@音频N` 附件顺序与绑定角色一一对应，无未绑定说话人。
-  3. 全部参考图短边 ≥ 720px，无缩略图或模糊压缩块。
-  4. 镜号顺序、段内 `At MM:SS.mmm` 时码、原文台词与说话人无遗漏、无错位、无超时截断。
-  5. 确认无误后再调用 `submit_video_generation` 提交，遇到仅下载失败的已生成任务优先恢复取回而非重复付费。
+- **English-first prompt standard**: write all camera, framing, blocking, action, performance, continuity, and soundscape instructions in clear, idiomatic English; preserve spoken dialogue, inner monologue, protagonist voice-over, story-required visible text, and registered asset names verbatim in the source language.
+- **Disable auto-generated background music by default**: unless the story explicitly requires diegetic on-screen music, instruct H3 not to generate continuous background score so post-production shared BGM mixing stays clean.
+- **Mandatory pre-submission check** via `get_prompt_preview` and `preview_video_generation`:
+  1. Total compiled character count ≤ 7,000 (or lower active endpoint cap), targeting ≤ ~6,500 chars for headroom.
+  2. `<Subject N>`, `@ImageN`, and `@AudioN` indices map 1:1 to bound references with no unbound speakers.
+  3. All reference images have short side ≥ 720px with no thumbnails or heavy compression artifacts.
+  4. Shot order, `At MM:SS.mmm` timestamps, verbatim lines, and speaker attributions have no omissions, drift, or cutoff risk.
+  5. Submit via `submit_video_generation` only after passing all checks; if a completed generation fails only on download, recover the result instead of paying twice.

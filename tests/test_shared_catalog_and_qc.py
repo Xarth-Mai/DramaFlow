@@ -171,3 +171,66 @@ def test_audio_mix_args_applies_speech_band_sidechain_ducking_when_fg_and_bgm_pr
     args_flat = audio_mix_args("ffmpeg", plan, tmp_path / "out.m4a", bgm=bgm, duck_bgm=False)
     graph_flat = args_flat[args_flat.index("-filter_complex") + 1]
     assert "sidechaincompress" not in graph_flat
+
+
+@pytest.mark.asyncio
+async def test_drama_final_cut_gate_requires_bgm_unless_explicitly_bypassed(tmp_path: Path) -> None:
+    from dramaflow.bgm.qc import check_drama_final_cut_requirements
+    from lib.edit_timeline.model import (
+        EditClip,
+        EditTimelineContent,
+        EditTimelineDocument,
+        RevisionAuthor,
+        TimelineRevision,
+    )
+    from lib.edit_timeline.store import EditTimelineStore
+    from lib.final_cut.errors import FinalCutError
+
+    projects_root = tmp_path / "data"
+    shared_root = tmp_path / "shared_bgm"
+    _make_shared_catalog(shared_root, jianying_allowed=True)
+
+    pm = ProjectManager(projects_root)
+    pm.create_project("demo-gate", content_mode="drama")
+    store = EditTimelineStore(pm, "demo-gate")
+    doc = EditTimelineDocument(
+        id="tl-deadbeef",
+        episode=1,
+        name="ep1",
+        created_at="2026-12-13T00:00:00Z",
+        next_clip_number=2,
+        revisions=(
+            TimelineRevision(
+                number=1,
+                author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
+                summary="initial",
+                created_at="2026-12-13T00:00:00Z",
+                content=EditTimelineContent(clips=(EditClip(id="c1", unit_id="E1U1", source_volume=1.0),)),
+            ),
+        ),
+    )
+    store.write(doc)
+
+    with pytest.raises(FinalCutError) as exc_info:
+        await check_drama_final_cut_requirements(
+            pm,
+            "demo-gate",
+            timeline_id=doc.id,
+            revision=1,
+            narration="without_narration",
+            burn_subtitles=False,
+            allow_no_bgm=False,
+            catalog_root=shared_root,
+        )
+    assert exc_info.value.code == "final_cut_bgm_required"
+
+    await check_drama_final_cut_requirements(
+        pm,
+        "demo-gate",
+        timeline_id=doc.id,
+        revision=1,
+        narration="without_narration",
+        burn_subtitles=False,
+        allow_no_bgm=True,
+        catalog_root=shared_root,
+    )

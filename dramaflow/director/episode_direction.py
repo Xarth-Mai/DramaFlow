@@ -136,30 +136,44 @@ def build_script_writer_director_context(
     project_path = pm.get_project_path(project_name)
     direction = load_episode_direction(project_path, episode, script=script)
     if direction:
-        chunks.append(f"本集导演构思依据（各批次严格共享同一空间、角色状态与叙事覆盖）：{json.dumps(direction, ensure_ascii=False)}")
+        chunks.append(
+            "Episode directing context (share the same space, character states, and narrative coverage across all batches): "
+            + json.dumps(direction, ensure_ascii=False)
+        )
 
     prior_closing = summarize_prior_episode_closing(pm, project_name, project, episode)
     if prior_closing:
-        chunks.append(f"上一集收尾承接状态：{prior_closing}")
+        chunks.append(f"Previous episode closing handoff state: {prior_closing}")
 
     quotes = source_quotations(source_text)
     if quotes:
         locked = [q.text for q in quotes[:40]]
         chunks.append(
-            "本集原文引号台词锁定清单（必须逐字保留、明确说话人并按顺序出现，不得改写或遗漏）："
+            "Locked source quotations for this episode (preserve verbatim, assign exact speakers, and keep source order): "
             + json.dumps(locked, ensure_ascii=False)
         )
 
     if uses_native_drama_audio(project):
         chunks.append(
-            "剧情参考生视频发声规范：画内对白用 @[角色]{原话}，角色内心独白用 [Native inner monologue] @[角色]{原话}，"
-            "画外对话用 [Off-screen dialogue] @[角色]{原话}，回忆声用 [Flashback voice] @[角色]{原话}，"
-            "角色画外叙述用 [Character voice-over] @[角色]{原话}；禁用无归属通用旁白。"
+            "Drama native audio & continuous speech cadence: use @[Character]{exact words} for on-screen dialogue, "
+            "[Native inner monologue] @[Character]{exact words} for private thoughts, "
+            "[Off-screen dialogue] @[Character]{exact words} for live off-screen speech, "
+            "[Flashback voice] @[Character]{exact words} for remembered lines, and "
+            "[Character voice-over] @[Protagonist]{exact words} for first-person protagonist narration. "
+            "Never use unattributed generic narration. Keep vocal pacing continuous with minimal dead air: bridge "
+            "non-dialogue story beats, transitions, and reveals with concise first-person protagonist [Character voice-over]. "
+            "When off-screen or background speech overlaps (such as someone knocking or shouting outside a door), "
+            "explicitly direct vocal layering in English: keep protagonist voice-over clear in the foreground over "
+            "muffled/lowered background speech, dip or pause voice-over when cutting to crisp foreground dialogue, "
+            "then cut cleanly back to foreground protagonist voice-over."
         )
     if segment_storyboards_enabled(project):
         chunks.append(
-            "整段故事板多镜头规范：按自然戏剧节拍组织连续镜头，明确初态/末态、机位轴线、人物服装与道具持有状态；"
-            "持久换装请使用已登记角色衍生资产。"
+            "Segment storyboard & prompt language standard: write all camera, framing, staging, action, performance, "
+            "continuity, and soundscape instructions in clear English; keep spoken dialogue, protagonist voice-over, "
+            "registered asset names, and story-required visible text verbatim in the source language. "
+            "Track start/end poses, camera axis, costume state, and prop custody; register a character derivative "
+            "for lasting wardrobe or age changes."
         )
     if not chunks:
         return ""

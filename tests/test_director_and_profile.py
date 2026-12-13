@@ -101,7 +101,9 @@ def test_director_context_injects_into_upstream_script_writer_prompt(tmp_path: P
     prompt = writer.prompt()
     assert "揭示主角发现玉镯异常并识破掌柜试探" in prompt
     assert "你手腕上戴的是什么？" in prompt
-    assert "上一集收尾承接状态" in prompt
+    assert "Previous episode closing handoff state" in prompt
+    assert "Character voice-over" in prompt
+    assert "vocal layering" in prompt
 
 
 def test_deterministic_validators_catch_legacy_narration_and_dialogue_overload(tmp_path: Path):

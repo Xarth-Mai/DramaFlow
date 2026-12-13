@@ -1,34 +1,36 @@
 ---
 name: dramaflow-directing
-description: DramaFlow 短剧导演方法论、整集构思上下文、资产设定规格、角色持久换装衍生规则与滚动推进规范。在短剧分集、写稿、改稿、设定图审查与多集推进时加载。
+description: Mandatory DramaFlow short-drama directing standards covering episode directing context, continuous protagonist voice-over cadence, dynamic vocal layering, English prompt authoring, asset sheet specs, lasting character costume derivatives, and rolling production. Load before episode planning, script writing, script patching, asset sheet review, or multi-episode progression.
 ---
 
-# DramaFlow 短剧导演与滚动生产规范
+# DramaFlow Short-Drama Directing & Rolling Production Standard
 
-本 Skill 定义 DramaFlow 短剧制作的导演方法、叙事覆盖、资产规格与滚动推进策略，与上游工具操作契约解耦。平台工具调用与风险审批遵循对应原生 Skill。
+This skill is **mandatory** for all DramaFlow short-drama projects. It defines directing methodology, narrative coverage, vocal cadence, asset specifications, and rolling production strategy decoupled from upstream tool contracts. Follow the corresponding native skill for platform tool invocations and risk approvals.
 
-## 1. 整集导演构思与逐批写稿依据
+## 1. Whole-Episode Directing Context & Incremental Writing
 
-- 动笔前先通读本集原文、剧集概览、已有资产表及上一集收尾状态，明确本集核心戏剧压力、人物目标/阻力/选择/后果、观众视角与信息差。
-- 维持整集一致的创作上下文，确保逐批写稿（`write_script` / `patch_episode_script`）共享同一全局基准：
-  - **叙事覆盖**：完整覆盖原文关键事件、揭示与反转，不遗漏关键因果，合并无信息量的重复铺垫。
-  - **空间与轴线**：以已批准的场景平面、入口、地标与主光源为原点，锁定机位一侧、轴线与进出方向。
-  - **角色状态**：追踪在场/出画、姿态、服装、道具持有与情绪曲线；跨集与跨批次承接上一段真实落点。
-  - **原文对白保真**：逐字保留原文对白与发声顺序，明确说话人、听者与声源类别（画内口型对白、原生角色心声、画外声、回忆声、角色旁白）。
-- 空间调度、景别、主镜/插入镜/反应镜与运镜细则见 [references/camera-and-space.md](references/camera-and-space.md)。
-- 表演触发、微表情、静止约束、动作初末态交接、对白声源与特效因果见 [references/performance-sound-and-effects.md](references/performance-sound-and-effects.md)。
+- Before writing, read the episode source text, project overview, registered assets, and prior episode closing state to establish core dramatic pressure, character goals, obstacles, choices, consequences, audience perspective, and information gaps.
+- Maintain a single shared creative basis across incremental `write_script` / `patch_episode_script` batches:
+  - **Narrative coverage**: cover every causal event, reveal, and reversal in the source without dropping consequences; merge redundant exposition.
+  - **Space and axis**: anchor every angle to approved set geography, entrances, landmarks, and practical lights; keep camera axis and screen direction consistent.
+  - **Character continuity**: track on-screen/off-screen presence, posture, wardrobe, prop custody, and emotional arc; inherit exact closing states across batches and episodes.
+  - **Source quotation fidelity**: preserve locked source quotations verbatim in source order with explicit speakers, listeners, and sound-source labels (on-screen dialogue, native inner monologue, off-screen speech, flashback voice, protagonist voice-over).
+  - **Continuous protagonist voice-over & dynamic vocal layering**: maintain dense vocal momentum with minimal unmotivated dead air. Bridge non-dialogue beats, transitions, world-building turns, and reveals with concise first-person protagonist `[Character voice-over] @[Protagonist]{exact words}` using the protagonist's bound voice (never unattributed generic narration). When protagonist voice-over overlaps with live or off-screen speech (such as knocking and shouting outside a closed door), explicitly direct three-state vocal layering: (1) crisp close-mic foreground protagonist voice-over overpowering muffled, lowered background speech; (2) dip or pause voice-over to cut into crisp foreground live dialogue; (3) cut straight back to foreground protagonist voice-over aligned with the next visual reveal or cutaway.
+  - **English prompt standard**: write all shot bodies, camera, blocking, action, performance, continuity, and soundscape instructions in clear English; keep spoken dialogue, protagonist voice-over, registered asset names, and story-required visible text verbatim in the source language.
+- Detailed camera, spatial blocking, coverage, and motion rules: [references/camera-and-space.md](references/camera-and-space.md).
+- Performance triggers, micro-expressions, stillness, physical handoffs, vocal layering, and effects causality: [references/performance-sound-and-effects.md](references/performance-sound-and-effects.md).
 
-## 2. 资产表规格与角色持久换装衍生
+## 2. Asset Sheet Specifications & Lasting Costume Derivatives
 
-- **人物主设定图（四视图，16:9 纯净浅灰底）**：左侧约 40% 为完整正面头部大特写（含发顶、双耳与下颌），右侧为同比例同地平线的正面、90° 正侧、背面全身三视图；明确展示长期佩戴物件的解剖侧与附着位置。
-- **角色持久换装 / 形态变化**：核对本集原文造型与已登记角色外观。出现持续换装、年龄变化或明显妆造切换时，登记为该基础角色的 `derivative` 衍生资产（引用处与名称使用区别于本体及别名的独立称呼，`target` 指向基础角色），禁止用文字提示词强行覆盖冲突的基础造型图。不同人物即使外貌相似也必须独立 `register`；临时泥污、淋湿或短暂伤痕留在镜头描述中。
-- **场景设定图（五视角，16:9）**：包含俯视平面布局与四向空间视图，清晰交代出入口、地标、高差、通行路线与共同光源方向。
-- **道具设定图（七视角，纯净浅灰底）**：呈现正面、背面、左/右侧、俯/仰视与斜前方视图，只画单一稳定状态，交代开口、固定点与接触面；状态变化（开合/破损/散落）在分镜中演绎。
+- **Character model sheet (4-view, 16:9 seamless neutral gray)**: left ~40% is a large front head close-up (crown, ears, chin); right side shows same-scale, same-ground-line full-body front, exact 90-degree side, and back views. Clearly show the anatomical side and attachment point of any permanently worn item.
+- **Lasting costume / age / form derivatives**: compare episode wardrobe against registered character sheets. For a lasting outfit change, age shift, or major makeup change, register a `derivative` asset under that base character (cite a distinct temporary label with `target` pointing to the base character) instead of fighting the base sheet in text. Distinct people must use `register` even if they look similar; keep transient dirt, wetness, or wounds in shot prose.
+- **Scene set sheet (5-view, 16:9)**: left half true vertical overhead layout; right half 2x2 eye-level four-direction views from the same origin, establishing entrances, landmarks, elevation, routes, and shared practical light direction.
+- **Prop sheet (7-view, seamless neutral gray)**: front, back, left, right, top, bottom, and three-quarter front views in a single stable default state showing openings, attachment points, and contact surfaces; stage state changes (opening, breaking, scattering) in storyboards.
 
-## 3. 自动化与滚动生产策略
+## 3. Automated Rolling Production Strategy
 
-- 以 `get_pending_items` 与真实依赖关系驱动生产，不等待整集或整批全部完成再启动下游：
-  - **独立单元尽早推进**：资产与声音样本就绪的单元立即进入故事板、视频生成与审片；局部失败隔离在对应单元，不阻塞其他就绪单元。
-  - **跨集并行准备**：当前集进入等待或审片时，同步推进下一集无依赖的剧本编写、资产补图与角色音色准备。
-  - **复用优先**：严格复用已有合格资产、故事板与视频版本，仅对明确缺陷执行局部返修，控制重试次数与付费成本。
-  - **遵守授权边界**：在用户已授权的生产范围内自动连续推进，不因常规创作决策频繁停顿；不绕过任何付费估算或风险审批机制。
+- Drive execution from `get_pending_items` and real dependencies—never wait for an entire episode or batch to finish before starting ready downstream work:
+  - **Advance independent units immediately**: once assets and voice samples are ready for a unit, proceed directly to storyboard, video generation, and footage review; isolate local failures to the affected unit without blocking peers.
+  - **Parallel cross-episode preparation**: while the current episode waits on rendering or review, advance independent script writing, asset sheets, and voice samples for the next episode.
+  - **Reuse first**: strictly reuse approved assets, storyboards, and video versions; perform targeted local repairs only for concrete defects to control retries and spend.
+  - **Respect authorization boundaries**: progress automatically within user-authorized scope without pausing for routine creative choices, and never bypass cost estimates or risk approvals.

@@ -1,5 +1,5 @@
 diff --git a/lib/bgm/library.py b/lib/bgm/library.py
-index 60fe0d074..422ff6cbb 100644
+index 60fe0d0..422ff6c 100644
 --- a/lib/bgm/library.py
 +++ b/lib/bgm/library.py
 @@ -52,6 +52,7 @@ class BgmTrack(BaseModel):
@@ -11,7 +11,7 @@ index 60fe0d074..422ff6cbb 100644
      @property
      def gain(self) -> float:
 diff --git a/lib/bgm/service.py b/lib/bgm/service.py
-index 323ac78e8..aa2551043 100644
+index 323ac78..aa25510 100644
 --- a/lib/bgm/service.py
 +++ b/lib/bgm/service.py
 @@ -6,7 +6,9 @@
@@ -136,7 +136,7 @@ index 323ac78e8..aa2551043 100644
          try:
              probe = await probe_media(path, spawn=self._spawn)
 diff --git a/lib/edit_timeline/store.py b/lib/edit_timeline/store.py
-index 1f4e5fd9c..87bc5615c 100644
+index 1f4e5fd..87bc561 100644
 --- a/lib/edit_timeline/store.py
 +++ b/lib/edit_timeline/store.py
 @@ -180,13 +180,20 @@ def read_timeline_document(
@@ -168,7 +168,7 @@ index 1f4e5fd9c..87bc5615c 100644
  
  __all__ = [
 diff --git a/lib/final_cut/ffmpeg_render.py b/lib/final_cut/ffmpeg_render.py
-index 593a39ecd..fb8325f89 100644
+index 593a39e..fb8325f 100644
 --- a/lib/final_cut/ffmpeg_render.py
 +++ b/lib/final_cut/ffmpeg_render.py
 @@ -35,8 +35,14 @@ from lib.subtitle_style.font import SUBTITLE_FONT_FILE
@@ -272,7 +272,7 @@ index 593a39ecd..fb8325f89 100644
              f"{''.join(labels)}amix=inputs={len(labels)}:duration=first:normalize=0:dropout_transition=0,"
              # 只压超限的峰：关闭自动电平，补偿前视延迟以免整条音轨后移。
 diff --git a/server/agent_toolset/edit_timelines.py b/server/agent_toolset/edit_timelines.py
-index ce04fc97d..0ca6c2c0d 100644
+index ce04fc9..0ca6c2c 100644
 --- a/server/agent_toolset/edit_timelines.py
 +++ b/server/agent_toolset/edit_timelines.py
 @@ -1,5 +1,6 @@
@@ -290,3 +290,47 @@ index ce04fc97d..0ca6c2c0d 100644
  )
  
  __all__ = [
+diff --git a/server/services/presentation/final_cuts.py b/server/services/presentation/final_cuts.py
+index a8b69d6..4241b54 100644
+--- a/server/services/presentation/final_cuts.py
++++ b/server/services/presentation/final_cuts.py
+@@ -9,6 +9,7 @@ from typing import Any
+ from pydantic import BaseModel, ConfigDict, Field
+ from pydantic.json_schema import SkipJsonSchema
+ 
++from dramaflow.bgm.qc import check_drama_final_cut_requirements
+ from lib.edit_timeline.errors import EditTimelineError
+ from lib.final_cut.basis import BURNED_SUBTITLES, NO_SUBTITLES, final_cut_download_url
+ from lib.final_cut.errors import FinalCutError
+@@ -49,6 +50,14 @@ class RenderFinalCutRequest(BaseModel):
+         ),
+     )
+     burn_subtitles: bool = Field(default=True, description="是否把字幕烧进画面；false 得到不带字幕的干净画面")
++    allow_no_bgm: bool = Field(
++        default=False,
++        description="仅当用户明确要求无配乐成片时传 true；短剧默认必须先用共享 BGM 库配乐",
++    )
++    allow_unaligned_subtitles: bool = Field(
++        default=False,
++        description="仅当明确导出审阅版时传 true；正式烧录字幕默认要求全部有声单元完成 FunASR 实音对齐",
++    )
+ 
+ 
+ class FinalCutToolResult(BaseModel):
+@@ -77,6 +86,16 @@ async def render_final_cut(
+             narration=value.narration,
+             subtitles=BURNED_SUBTITLES if value.burn_subtitles else NO_SUBTITLES,
+         )
++        await check_drama_final_cut_requirements(
++            services.projects,
++            scope.project_name,
++            timeline_id=check.timeline_id,
++            revision=check.revision,
++            narration=check.narration,
++            burn_subtitles=value.burn_subtitles,
++            allow_no_bgm=value.allow_no_bgm,
++            allow_unaligned_subtitles=value.allow_unaligned_subtitles,
++        )
+         submission = await submit_render_task(
+             final_cut_task_request(
+                 episode=check.episode,

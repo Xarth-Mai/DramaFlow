@@ -245,3 +245,57 @@ def test_timeline_placement_maps_and_trims_aligned_subtitles() -> None:
         (210_000, 830_000, "爸爸。"),
         (7_730_000, 8_500_000, "去莲花村。"),
     ]
+
+
+def test_transient_alignment_error_not_cached_and_legacy_cache_auto_invalidates(tmp_path: Path) -> None:
+    from dramaflow.speech.subtitle_alignment import AlignmentCacheEntry, write_alignment_cache
+
+    media = tmp_path / "E1U13.mp4"
+    media.write_bytes(b"fake-media")
+    utterances = (_utt("张远！"),)
+    digest = f"sha256-v1:{'c' * 64}"
+    text_digest = spoken_text_digest(utterances)
+
+    # 1. Transient PermissionError during ffmpeg extraction must not be persisted as failed cache.
+    def permission_denied_audio(_path: Path) -> np.ndarray:
+        raise PermissionError(13, "Permission denied", "ffmpeg")
+
+    failed = align_media_subtitles(
+        project_path=tmp_path,
+        media_path=media,
+        media_digest=digest,
+        utterances=utterances,
+        boundary_microseconds=5_000_000,
+        backend=lambda _a, _t: [(100, 300), (300, 500)],
+        audio_extractor=permission_denied_audio,
+    )
+    assert failed is not None
+    assert failed.status == "failed"
+    assert read_alignment_cache(tmp_path, digest, text_digest) is None
+
+    # 2. Legacy persisted failed cache with Permission denied auto-invalidates on read.
+    write_alignment_cache(
+        tmp_path,
+        AlignmentCacheEntry(
+            status="failed",
+            aligner_version="fa-zh-v1",
+            media_digest=digest,
+            text_digest=text_digest,
+            error="[Errno 13] Permission denied: 'ffmpeg'",
+        ),
+    )
+    assert read_alignment_cache(tmp_path, digest, text_digest) is None
+
+    # 3. Once environment recovers, alignment runs cleanly and caches ok.
+    recovered = align_media_subtitles(
+        project_path=tmp_path,
+        media_path=media,
+        media_digest=digest,
+        utterances=utterances,
+        boundary_microseconds=5_000_000,
+        backend=lambda _a, _t: [(100, 300), (300, 500)],
+        audio_extractor=lambda _p: np.zeros(16000, dtype=np.float32),
+    )
+    assert recovered is not None
+    assert recovered.status == "ok"
+    assert len(recovered.cues) == 1

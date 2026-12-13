@@ -30,26 +30,26 @@ protected: false
 ---
 {{ variant("text/episode_plan/intro", source_kind) }}
 
-# 项目信息
-- 创作类型：{{ variant("text/episode_plan/content_mode_label", content_mode) }}
-- 标题、钩子、故事节点和下集预告的输出语言：{{ target_language or "源文语言" }}。
+# Project Info
+- Content mode: {{ variant("text/episode_plan/content_mode_label", content_mode) }}
+- Output language for titles, hooks, story beats, and teasers: {{ target_language or "source language" }}.
 {% if synopsis %}
-- 故事概述：{{ synopsis }}
+- Synopsis: {{ synopsis }}
 {% endif %}
 {% if genre %}
-- 题材：{{ genre }}
+- Genre: {{ genre }}
 {% endif %}
 {% if target_volume %}
-- 每集目标体量：约 {{ target_volume.units }} {{ unit_noun }}（{% if target_volume.seconds %}按单集目标时长 {{ target_volume.seconds }} 秒、口播语速约 {{ target_volume.units_per_second }} {{ unit_noun }}/秒粗略折算，{% endif %}允许为剧情完整性上下浮动）
+- Target volume per episode: about {{ target_volume.units }} {{ unit_noun }} ({% if target_volume.seconds %}roughly converted from target duration {{ target_volume.seconds }}s at {{ target_volume.units_per_second }} {{ unit_noun }}/s; {% endif %}adjust as needed for narrative completeness)
 {% else %}
-- 每集目标体量：未设置，请按短视频节奏自行把握（以剧情弧完整优先）
+- Target volume per episode: unset; pace for short-form drama with a complete dramatic arc per episode
 {% endif %}
 {% if max_episodes %}
-- 本批最多规划 {{ max_episodes }} 集
+- Plan at most {{ max_episodes }} episodes in this batch
 {% endif %}
 {% if context_entries %}
 
-# 已规划的前情（已定上下文，不可改动，续着它往下规划）
+# Already Planned Context (locked; continue from here without altering prior episodes)
 {{ partial("text/episode_plan/lists/context_entries") }}
 {% endif %}
 {% if instructions %}
@@ -58,31 +58,29 @@ protected: false
 {% endif %}
 {% if progress %}
 
-# 全局进度
-- 已规划 {{ progress.planned_count }} 集
-- 未规划余量约 {{ progress.remaining_units }} {{ unit_noun }}（含本窗口，含后续源文件）
-- 本窗口为其中前 {{ progress.window_units }} {{ unit_noun }}
-- 若附加指令含全书成片时长、总集数或章节约束，请结合以上进度和余量规划本批。按剧情密度及必要表演耗时分配成片时间，可让多个相邻章节合成一个完整戏剧弧；不用逐章平均分配时长。原文范围仍连续覆盖，重复铺垫可合并为一个叙事节拍。
+# Global Progress
+- Planned so far: {{ progress.planned_count }} episodes
+- Remaining unplanned volume: about {{ progress.remaining_units }} {{ unit_noun }} (including this window and subsequent source files)
+- Current window covers the first {{ progress.window_units }} {{ unit_noun }}
+- If additional instructions constrain total runtime, total episode count, or chapter boundaries, allocate runtime by dramatic density and necessary performance time. Adjacent chapters may be combined into one complete dramatic arc instead of splitting chapter-by-chapter evenly. Keep source coverage contiguous and merge repeated setup into a single beat.
 {% endif %}
 
-# 切分规则
+# Division Rules
 - Build the opening around a source-backed pressure, action or choice that tells us something specific about the protagonist. A contradiction, vulnerability or risky decision can make the character memorable. For each scene, identify what changes in the plot, a relationship or the audience's knowledge. Merge repeated setup. Deliver a consequence or partial payoff for the opening promise before the episode introduces its next question. Keep the distinction between what the audience knows and what each character knows.
-- 每一集给出 title（吸引人的短标题）、hook（集尾钩子说明：为何在此处切分、给观众留下了什么悬念）、
-  end_anchor（本集结尾处的原文片段，10～30 个字符，必须从下方原文中逐字摘抄、含标点，且在整段原文中唯一出现；
-  本集内容 = 上一集结尾之后到该片段末尾为止的全部原文）。
+- For each episode, provide `title` (compelling short title), `hook` (why the episode ends here and what suspense remains), and `end_anchor` (a verbatim 10-30 character excerpt from the source below, including punctuation, unique within the entire source window; each episode covers everything after the previous `end_anchor` through the end of this `end_anchor`).
 {{ variant("text/episode_plan/author_division_rule", source_kind) }}
 {{ variant("text/episode_plan/outline_rule", content_mode) }}
-- 各集按顺序排列，end_anchor 位置必须严格递增（范围连续、不重叠、不留空洞）。
+- Order episodes sequentially with strictly increasing `end_anchor` positions (contiguous, non-overlapping, no gaps).
 {% if window_is_final %}
-- 这段原文已包含全文结尾：请规划到结尾，最后一集的 end_anchor 取全文结尾处的片段，不要留尾巴。
+- This window includes the end of the entire source: plan through the ending and set the final episode's `end_anchor` at the very end without leaving a tail.
 {% else %}
-- 这段原文只是全文的一个窗口：窗口尾部剧情弧不完整的内容不要硬凑成集，留给下一批规划即可。
+- This window is only a slice of the full source: do not force an incomplete trailing arc into an episode; leave it for the next batch.
 {% endif %}
-- 如果本段原文中找不到任何剧情弧完整的切分点，请返回空的 episodes 列表，切勿强行切分。
-- 只输出符合 schema 的 JSON，不要输出其他内容。
+- If no complete dramatic breakpoint exists in this window, return an empty `episodes` list rather than forcing a cut.
+- Output strictly valid JSON matching the schema and nothing else.
 {% if failure %}
 
-# 上一轮输出未通过校验，请针对性修正后重新输出
+# Previous Output Failed Validation — Fix Specifically and Re-output
 {{ partial("text/episode_plan/lists/failure") }}
 {% endif %}
 

@@ -1,1 +1,1 @@
-三幅全身图与面部近景是同一角色，面部与头部特征、发型、服装、体型、配饰及已设定的外观特征保持一致，不凭空增补未设定的细节。
+All three full-body views and the front head close-up depict the exact same character, keeping facial and head features, hairstyle, outfit, body proportions, accessories, and specified appearance traits strictly consistent without inventing unspecified details.

@@ -19,7 +19,7 @@ Read the formal script, director's notes, and actual assembled timeline (`get_ti
 ## 3. Spotting and timing
 
 - **Cross-shot continuity:** Let one cue span multiple shots within a beat so cuts feel continuous. Switch cues only for a clear narrative turn.
-- **Do not wall-to-wall score:** Leave deliberate silence (留白) before a shock, during heavy grief, or on a sharp comedic beat.
+- **Do not wall-to-wall score:** Leave deliberate silence before a shock, during heavy grief, or on a sharp comedic beat.
 - **Spotting patterns:**
   - *Foreshadowing:* Enter quietly 1–2s before a reveal or shift.
   - *Escalation:* Use a track's building segment (`segments` / `key_transitions`) or step up volume slightly as tension rises.

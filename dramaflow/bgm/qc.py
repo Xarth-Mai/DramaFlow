@@ -223,9 +223,113 @@ async def audit_exported_audio(
     )
 
 
+async def check_drama_final_cut_requirements(
+    projects: Any,
+    project_name: str,
+    *,
+    timeline_id: str,
+    revision: int,
+    narration: Any,
+    burn_subtitles: bool,
+    allow_no_bgm: bool = False,
+    allow_unaligned_subtitles: bool = False,
+    catalog_root: Path | None = None,
+) -> None:
+    """Enforce mandatory DramaFlow delivery gates before queueing a final-cut render.
+
+    1. Drama episodes must include timeline BGM when the shared BGM catalog is available,
+       and placed BGM clips must pass ``audit_timeline_bgm`` without errors.
+    2. Burned-subtitle renders must have recorded FunASR forced alignment for all spoken
+       units when alignment is enabled, rather than silently shipping mechanical estimates.
+    """
+    import asyncio
+
+    from dramaflow.speech.subtitle_alignment import alignment_enabled
+    from lib.artifacts.version_manager import VersionManager
+    from lib.edit_timeline.store import EditTimelineStore
+    from lib.final_cut.basis import video_resource_type_for
+    from lib.final_cut.errors import FinalCutError
+    from lib.jianying_draft.basis import draft_unit_ids
+    from server.services.presentation.presentation_read_model import (
+        PresentationReadModelService,
+        PresentationUnavailableError,
+    )
+    from server.services.presentation.timeline_units import load_episode_items, unit_rendition
+
+    project = await asyncio.to_thread(projects.load_project, project_name)
+    project_dir = await asyncio.to_thread(projects.get_project_path, project_name)
+    document = await asyncio.to_thread(lambda: EditTimelineStore(projects, project_name).find(timeline_id))
+    target = document.revision(revision)
+    if target is None:
+        return
+
+    if project.get("content_mode") == "drama" and not allow_no_bgm:
+        catalog = await asyncio.to_thread(load_shared_bgm_catalog, catalog_root)
+        if not target.content.bgm and catalog.tracks:
+            raise FinalCutError(
+                "final_cut_bgm_required",
+                "短剧成片尚未添加背景音乐：请先调用 browse_shared_bgm 与 register_shared_bgm 选曲，"
+                "并通过 edit_timeline 摆放 BGM 后再导出（若用户明确要求无配乐版，传 allow_no_bgm=true）",
+                timeline_id=timeline_id,
+                revision=revision,
+            )
+        if target.content.bgm:
+            bgm_findings = await asyncio.to_thread(
+                audit_timeline_bgm,
+                project_dir,
+                project,
+                target.content,
+                10**12,
+                catalog_root=catalog_root,
+            )
+            errors = [f for f in bgm_findings if f.severity == "error"]
+            if errors:
+                raise FinalCutError(
+                    "final_cut_bgm_invalid",
+                    "时间线 BGM 质检未通过：" + "；".join(f.message for f in errors),
+                    timeline_id=timeline_id,
+                    revision=revision,
+                    findings=[{"code": f.code, "message": f.message, "clip_id": f.clip_id} for f in errors],
+                )
+
+    if burn_subtitles and alignment_enabled() and not allow_unaligned_subtitles:
+        kind, items = await asyncio.to_thread(load_episode_items, projects, project_name, project, document.episode)
+        resource_type = video_resource_type_for(kind)
+        versions = await asyncio.to_thread(VersionManager, project_dir)
+        reader = PresentationReadModelService(projects)
+        unaligned: list[str] = []
+        for unit_id in draft_unit_ids(target.content, items):
+            effective = await asyncio.to_thread(
+                unit_rendition, versions, kind=kind, item=items[unit_id], unit_id=unit_id, narration=narration
+            )
+            try:
+                presented = await reader.materialize_unit(
+                    project_name=project_name,
+                    resource_type=resource_type,
+                    resource_id=unit_id,
+                    variant=effective,
+                )
+            except PresentationUnavailableError:
+                continue
+            subtitle = presented.subtitle
+            if subtitle.cues and (subtitle.alignment_needs_check or subtitle.timing != "recorded"):
+                unaligned.append(unit_id)
+        if unaligned:
+            raise FinalCutError(
+                "final_cut_subtitles_unaligned",
+                "以下视频单元的字幕尚未完成 FunASR 实音强制对齐（当前为估算时间）："
+                + "、".join(unaligned)
+                + "。请先排查对应单元音频或重对齐后再正式导出（若仅导出审阅版，传 allow_unaligned_subtitles=true）",
+                timeline_id=timeline_id,
+                revision=revision,
+                unit_ids=unaligned,
+            )
+
+
 __all__ = [
     "BgmQcFinding",
     "ExportAudioQcReport",
     "audit_exported_audio",
     "audit_timeline_bgm",
+    "check_drama_final_cut_requirements",
 ]

@@ -144,6 +144,23 @@ class SubtitleAlignmentError(ValueError):
     """Deterministic validation or execution failure during forced alignment."""
 
 
+_TRANSIENT_ERROR_MARKERS = (
+    "permission denied",
+    "no such file or directory",
+    "ffmpeg audio extraction failed",
+    "funasr runtime unavailable",
+    "timed out",
+)
+
+
+def is_transient_alignment_error(error_or_exc: BaseException | str | None) -> bool:
+    """Return whether an alignment error reflects a retryable runtime/environment fault."""
+    if isinstance(error_or_exc, (OSError, TimeoutError, subprocess.TimeoutExpired)):
+        return True
+    text = str(error_or_exc or "").lower()
+    return any(marker in text for marker in _TRANSIENT_ERROR_MARKERS)
+
+
 def alignment_enabled() -> bool:
     """Return whether in-process FunASR alignment is enabled in this runtime."""
     raw = os.environ.get("ARCREEL_SUBTITLE_ALIGNMENT", "auto").strip().lower()
@@ -317,12 +334,15 @@ def read_alignment_cache(
     status = payload.get("status")
     if status == "failed":
         error = payload.get("error")
+        error_text = error if isinstance(error, str) else "alignment_failed"
+        if is_transient_alignment_error(error_text):
+            return None
         return AlignmentCacheEntry(
             status="failed",
             aligner_version=aligner_version,
             media_digest=media_digest,
             text_digest=text_digest,
-            error=error if isinstance(error, str) else "alignment_failed",
+            error=error_text,
         )
     if status != "ok":
         return None
@@ -738,6 +758,8 @@ def align_media_subtitles(
             text_digest=text_digest,
             error=str(exc) or exc.__class__.__name__,
         )
+        if is_transient_alignment_error(exc):
+            return entry
 
     try:
         write_alignment_cache(project_path, entry)
@@ -765,6 +787,7 @@ __all__ = [
     "alignment_model_dir",
     "build_aligned_cues",
     "extract_pcm16k_mono",
+    "is_transient_alignment_error",
     "normalize_utterances_for_alignment",
     "raw_utterances_from_preparation",
     "read_alignment_cache",

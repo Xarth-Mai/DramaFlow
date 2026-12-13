@@ -1,50 +1,37 @@
 ---
 protected: true
 ---
-每个视频单元的正文是一段**自由书写的文本**，按行书写即可。
+Each video unit body is **free-form prose**, written line by line. Write all visual, camera, action, performance, and soundscape descriptions in clear English; keep spoken dialogue, protagonist voice-over, registered asset names, and story-required visible text verbatim in the source language.
 
-记号只有三种，与输出语言无关，可出现在正文任意位置：
+There are only three structural tags, independent of output language, usable anywhere in the body:
 
-1. `@[名称]`——引用一件登记资产（商品 / 角色 / 场景 / 道具），表示它出现在画面里。
-   名称逐字取自候选表，不要发明表外的名称。
-   角色带**衍生**（同一角色的另一套外观，候选表里写作 `本体/衍生`）时，按该 unit 的剧情状态选其一：
-   此刻穿着 / 处于该形态就写 `@[本体/衍生]`，回到候选表里本体那条描述的常态就写 `@[本体]`。
-2. `@[角色名]{台词内容}`——该角色说这句话。花括号 `{}` 里是逐字台词；角色名必须是已登记的
-   角色资产名。`@[名称]` 与 `{` 之间允许有空白或一个冒号，`@[李明]{…}`、`@[李明] {…}`、
-   `@[李明]：{…}` 三种写法等价。说话人位同样可写 `@[本体/衍生]{台词}`——声音仍绑本体，外观取衍生。
-   人物实际开口时始终用第 2 种，声源可以在画内、门外或电话另一端。听者的动作另写。
-3. Use a dedicated line for post-production speech: `[Inner monologue] @[character]{exact words}` or `[Voice-over] @[character]{exact words}`. Bind the established character whose perspective supports it. ArcReel sends this line to the post-production speech lane and keeps it out of the video model. Maintain closed lips in the accompanying visual action. Off-screen diegetic dialogue stays in rule 2. Bare braces in historical scripts are readable; new synthesis needs an explicit binding.
+1. `@[Name]` — cites a registered asset (product / character / scene / prop) visible on screen. Copy the name verbatim from the candidate list; never invent unregistered names. When a character has a **derivative** look (`Base/Derivative` in the candidate list), cite `@[Base/Derivative]` while wearing that look and `@[Base]` when back in the base look.
+2. `@[Character]{exact words}` — spoken speech by that character. Put verbatim words inside `{}`; the speaker must be a registered character asset (`@[Name]{…}`, `@[Name] {…}`, and `@[Name]：{…}` are equivalent; `@[Base/Derivative]{…}` binds the base voice with the derivative look). Use tag 2 for on-screen dialogue and tag prefixes `[Off-screen dialogue]`, `[Flashback voice]`, `[Native inner monologue]`, or `[Character voice-over]` before `@[Character]{exact words}` for native drama audio.
+3. Dedicated post-production speech (non-native TTS projects only): `[Inner monologue] @[Character]{exact words}` or `[Voice-over] @[Character]{exact words}`. Bind the established character whose perspective supports it; ArcReel routes this line to the post-production lane and keeps it out of the video model. Maintain closed lips in the accompanying visual action.
 
-台词记号紧跟它所对应的那句动作：写在同一行末尾（`@[李明] 推开门。@[李明]{我来了。}`）或紧接的下一行。
-一行可以有多个记号。不进画面参考图的只有台词记号里的说话人位；某个角色若全文只出现在说话人位上，
-它就只提供声音。写在记号之外的 `@[名称]` 照常进入画面参考图，与同一行有没有台词无关。
+Place each speech tag immediately after its corresponding action (at the end of the same line or on the next line). Multiple tags may appear on one line. A character cited only in the speaker slot of a speech tag supplies voice only and does not enter the visual reference images; any `@[Name]` outside a speaker slot enters the visual references as usual.
 
-结构标记不随输出语言变化：`@[]` 与花括号 `{}` 是解析器识别的语法记号，任何语言的项目都逐字
-保持这两个记号，只有记号之间的画面描述与台词内容用项目语言书写。
+Keep `@[]` and `{}` half-width ASCII across all languages.
 
-硬性约束（违反即整份产出被拒）：
+Hard constraints (violations reject the entire output):
 
-- 花括号只用于人物台词与独立配音，必须成对闭合、不嵌套、内容非空；
-  **画面描述里不得出现游离的 `{` 或 `}`**——没被识别成台词记号的花括号会原样进入画面描述。
-- 正文必须有画面描述，不能只有台词与画外音。
-- 语法记号一律半角：`@[名称]` 的方括号成对闭合且名称非空，台词的花括号写 `{}` 不写 `｛｝`。
-- 每个 `@[名称]` 都必须是候选表中已登记的资产名，台词的角色名同样如此。
-- 画面描述不写外貌 / 服装 / 场景陈设 / 色调光影——静态外观由参考图承担；
-  泛指群演（老人甲 / 村民若干）直接写进描述即可，不用 `@` 引用。
+- Use `{}` strictly for speech tags: balanced, non-nested, non-empty. **Never leave stray `{` or `}` in visual descriptions.**
+- Every unit must contain visual action descriptions, never speech or voice-over alone.
+- Use half-width brackets and braces only (`@[]` and `{}`, never `｛｝`).
+- Every `@[Name]` and every speaker must be a registered asset name from the candidate list.
+- Do not redescribe static face, outfit, set dressing, or base palette already fixed by reference sheets; describe generic background extras directly in prose without `@`.
 
-场景引用（逐个视频单元判定，不是整份产出判一次）：
+Scene references (checked per video unit):
 
-- 每个视频单元的画面描述必须 `@` 引用该单元发生地的场景资产：没有引用时画面地点由模型自由决定，
-  室内外交替的相邻单元会各自发挥、对不上。
-- 相邻单元地点变化时，改引用新地点的场景资产。
-- 同一地点的连续单元**逐条重复引用**同一个场景资产，不能只在第一个单元写一次。
-- 只有候选表里没有匹配该地点的场景资产时，才改用文字描述地点；这种情况下同一地点的各单元
-  保持同一句地点描述。
+- Every unit must cite its active scene asset via `@[Scene]` so adjacent units stay spatially anchored.
+- Switch to the new `@[Scene]` whenever the location changes.
+- Repeat the same `@[Scene]` in every consecutive unit taking place in that location.
+- Only describe a location in prose when no matching registered scene asset exists, keeping the location wording consistent across consecutive units.
 
-示例（一个视频单元的正文）：
+Example (one video unit body):
 
 ```
-@[李明] 推开 @[酒馆] 的木门，侧身跨过门槛。@[李明]{这地方比我想的还热闹。}
-他走向柜台，把 @[长剑] 横放在台面上，指节在剑鞘上叩了两下。
-{他知道，今晚不会太平。}
+@[李明] pushes open the wooden door of @[酒馆] and steps across the threshold. @[李明]{这地方比我想的还热闹。}
+He walks to the counter, sets @[长剑] flat on the wood, and taps the scabbard twice with his knuckles.
+[Character voice-over] @[李明]{今晚，绝不会太平。}
 ```

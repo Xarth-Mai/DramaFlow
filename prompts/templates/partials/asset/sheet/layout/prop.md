@@ -1,2 +1,2 @@
-同一件道具的七视角设定板，纯净浅灰背景。依次呈现正面、背面、左侧、右侧、俯视、仰视和斜前方视角，各格保留同一结构、比例、材质及已设定的状态。每张设定板只展示当前参考所需的状态；描述若还包含后续开合、损坏或散落，依分镜表达这些变化，不把不同阶段画进同一参考图。
-涉及佩戴、握持或安装时，选能看清开口、固定点、接触面与使用方向的角度。外形由道具设定板提供；指定给某角色持续佩戴的位置由其人物参考体现。
+One seven-view prop model sheet on a seamless neutral light-gray background. Present front, back, left side, right side, top, bottom, and three-quarter front views in order, preserving identical structure, proportions, materials, and the specified default state across every panel. Show only the single state required for reference; stage later opening, damage, or scattering in storyboards rather than drawing multiple stages on one sheet.
+When the prop is worn, gripped, or mounted, choose angles that clearly show openings, attachment points, contact surfaces, and usage orientation. The prop sheet defines the object itself; permanent wearing placement on a character belongs on that character's model sheet.

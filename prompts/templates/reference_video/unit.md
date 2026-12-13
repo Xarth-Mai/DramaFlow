@@ -40,7 +40,7 @@ Preserve the appearance, proportions, material, packaging, text and logos of {{ 
 {{ partial("reference_video/unit/avoid") }}
 {% if products %}
 
-商品高保真还原（最高优先级，优先于前述文字/Logo 禁止项）：画面中的商品{{ partial("reference_video/unit/lists/products") }}必须与商品参考图完全一致——{{ partial("shared/product_fidelity") }}，不得重新设计或美化商品本身；前述文字/Logo 禁止项仅指画面中不得凭空新增文字或 Logo，商品参考图自带的文字与 Logo须原样保留；项目画风只作用于商品以外的画面元素。
+Product fidelity (highest priority, overrides the text/logo prohibition above): preserve the appearance, proportions, material, packaging, text, and logos of {{ partial("reference_video/unit/lists/products") }} exactly as shown in their product references ({{ partial("shared/product_fidelity") }}). Do not redesign or beautify the products; apply the project style only to elements outside the products.
 {% endif %}
 {% endif %}
 {% if sound %}

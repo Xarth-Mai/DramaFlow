@@ -1,8 +1,8 @@
-- 每一集另给出 story_beats（本集故事节点列表，按顺序）与 next_episode_teaser（下集预告语；最后一集若后续未知可为 null）。
-- 用可拍的行动和反应写故事节点。开场尽早让观众看见或听见谁想要什么、什么在阻挡他；后续按压力、选择、行动及后果串出因果链。集尾落在行动改变的局势、有代价的决定或即将发生的具体威胁。
-- 用原文中人物在压力下作出的具体选择表现性格。钩子写出观众先看到或听到的证据、产生的问题及原文中兑现的节点；答案在后续集时，保留其揭示边界。
-- 原文写到人物获得新能力、工具或关键信息时，继续找它首次被使用、遇到阻力或产生后果的情节，再判断这一拍在哪里收束。按完整行动链与实际可拍内容划分集数，可以章内收束或跨章。
-- 用必要对白、行动和观众看懂因果所需的反应估计每集篇幅。多个信息能通过同一场调度交代时合成一场；对白密集或选择有代价时给表演留时间。按本集的戏剧进展和集尾落点决定范围，生成任务和镜头数留给后续阶段。
+- Also output ordered `story_beats` and `next_episode_teaser` (use `null` for the final episode when what follows is unknown).
+- Write `story_beats` as playable actions and reactions. Let the opening show or state early who wants what and what blocks them, then build a causal chain of pressure, choice, action, and consequence. Land the episode ending on a shifted situation, a costly decision, or an imminent concrete threat.
+- Reveal character through concrete choices under pressure. For the hook, state the visible or audible evidence, the audience question, and where the source pays it off while preserving later-episode reveal boundaries.
+- When the protagonist gains a new ability, tool, or critical piece of information, read ahead to its first real use, obstacle, or consequence before choosing where to end the beat. Divide episodes by complete action arcs, whether within a chapter or across chapters.
+- Estimate episode scope from essential dialogue, protagonist voice-over cadence, action, and reactions needed for causality. Combine beats that share one staging; leave time for dense dialogue or high-stakes choices. Leave unit splitting and shot counts to later stages.
 {% if target_volume %}
 {% if target_volume.seconds %}
 - Use spoken time and indispensable visible actions to choose a climax or decision that fits about {{ target_volume.seconds }} seconds of finished drama. If the next beat requires rushed dialogue or a missing consequence, end at an earlier dramatic change and keep the source ranges contiguous.

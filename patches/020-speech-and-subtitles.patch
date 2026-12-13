@@ -1,5 +1,5 @@
 diff --git a/lib/artifacts/artifact_version_provenance.py b/lib/artifacts/artifact_version_provenance.py
-index 8604300af..fe0baac30 100644
+index 8604300..fe0baac 100644
 --- a/lib/artifacts/artifact_version_provenance.py
 +++ b/lib/artifacts/artifact_version_provenance.py
 @@ -80,7 +80,20 @@ def is_typed_media_resource(resource_type: str) -> bool:
@@ -25,7 +25,7 @@ index 8604300af..fe0baac30 100644
  
  def validate_audio_target(
 diff --git a/lib/artifacts/media_artifact_currency.py b/lib/artifacts/media_artifact_currency.py
-index 50f550df7..8759058b1 100644
+index 50f550d..8759058 100644
 --- a/lib/artifacts/media_artifact_currency.py
 +++ b/lib/artifacts/media_artifact_currency.py
 @@ -52,7 +52,7 @@ from lib.script.storyboard_sequence import (
@@ -71,7 +71,7 @@ index 50f550df7..8759058b1 100644
          item: Mapping[str, Any],
          skeleton_kind: str,
 diff --git a/lib/artifacts/planner_media.py b/lib/artifacts/planner_media.py
-index 0baeaf230..18cf036f9 100644
+index 0baeaf2..18cf036 100644
 --- a/lib/artifacts/planner_media.py
 +++ b/lib/artifacts/planner_media.py
 @@ -66,12 +66,14 @@ from lib.speech.speech_composition import (
@@ -196,7 +196,7 @@ index 0baeaf230..18cf036f9 100644
                  )
              )
 diff --git a/lib/config/resolver.py b/lib/config/resolver.py
-index 1ce3cb951..57ebd7bf3 100644
+index 1ce3cb9..57ebd7b 100644
 --- a/lib/config/resolver.py
 +++ b/lib/config/resolver.py
 @@ -31,7 +31,7 @@ from lib.config.service import (
@@ -228,7 +228,7 @@ index 1ce3cb951..57ebd7bf3 100644
          value = _parse_bool(raw) if raw else self._DEFAULT_VIDEO_GENERATE_AUDIO
  
 diff --git a/lib/generation/media_generator.py b/lib/generation/media_generator.py
-index d8b977d46..7b1e65e36 100644
+index d8b977d..7b1e65e 100644
 --- a/lib/generation/media_generator.py
 +++ b/lib/generation/media_generator.py
 @@ -705,11 +705,11 @@ class MediaGenerator:
@@ -326,7 +326,7 @@ index d8b977d46..7b1e65e36 100644
              await self._trash_if_target_deleted(
                  resource_type=resource_type,
 diff --git a/lib/project/asset_operations.py b/lib/project/asset_operations.py
-index 37ae1f6f9..c9622f690 100644
+index 37ae1f6..c9622f6 100644
 --- a/lib/project/asset_operations.py
 +++ b/lib/project/asset_operations.py
 @@ -55,7 +55,7 @@ from lib.project.project_change_hints import emit_project_change_batch, emit_pro
@@ -347,7 +347,7 @@ index 37ae1f6f9..c9622f690 100644
  
      def install_character_reference_audio(
 diff --git a/lib/project/asset_types.py b/lib/project/asset_types.py
-index 1c0399d46..6f70cc629 100644
+index 1c0399d..6f70cc6 100644
 --- a/lib/project/asset_types.py
 +++ b/lib/project/asset_types.py
 @@ -86,7 +86,14 @@ ASSET_SPECS: dict[str, AssetSpec] = {
@@ -367,7 +367,7 @@ index 1c0399d46..6f70cc629 100644
          agent_editable_extra_fields=("voice_style", ALIASES_FIELD),
          supports_derivatives=True,
 diff --git a/lib/speech/audio_utils.py b/lib/speech/audio_utils.py
-index 2262f8709..7ca74c028 100644
+index 2262f87..7ca74c0 100644
 --- a/lib/speech/audio_utils.py
 +++ b/lib/speech/audio_utils.py
 @@ -3,12 +3,15 @@
@@ -457,7 +457,7 @@ index 2262f8709..7ca74c028 100644
          total += duration
      return total
 diff --git a/lib/speech/character_voice.py b/lib/speech/character_voice.py
-index cfe0c6f3c..f33ddc90c 100644
+index cfe0c6f..f33ddc9 100644
 --- a/lib/speech/character_voice.py
 +++ b/lib/speech/character_voice.py
 @@ -20,6 +20,12 @@ VALID_CHARACTER_VOICE_BINDINGS: frozenset[str] = frozenset(get_args(CharacterVoi
@@ -483,7 +483,7 @@ index cfe0c6f3c..f33ddc90c 100644
      if isinstance(raw, str) and raw in VALID_CHARACTER_VOICE_BINDINGS:
          return cast(CharacterVoiceBinding, raw)
 diff --git a/lib/speech/narration_config.py b/lib/speech/narration_config.py
-index 5c0d0ec39..2f244c1ed 100644
+index 5c0d0ec..2f244c1 100644
 --- a/lib/speech/narration_config.py
 +++ b/lib/speech/narration_config.py
 @@ -5,6 +5,8 @@ from collections.abc import Mapping
@@ -514,7 +514,7 @@ index 5c0d0ec39..2f244c1ed 100644
          raise NarrationConfigError(_invalid_tts_group_code(project))
  
 diff --git a/lib/speech/narration_delivery.py b/lib/speech/narration_delivery.py
-index 76c8489eb..517b38a74 100644
+index 76c8489..517b38a 100644
 --- a/lib/speech/narration_delivery.py
 +++ b/lib/speech/narration_delivery.py
 @@ -6,6 +6,7 @@ generation does not read it: narration delivery never affects a video request.
@@ -660,7 +660,7 @@ index 76c8489eb..517b38a74 100644
      previous = adapter.get_entry(key)
      expected = ArtifactManifestEntry(artifact_path=artifact_path, basis_digest=basis.digest)
 diff --git a/lib/speech/speech_artifact_provenance.py b/lib/speech/speech_artifact_provenance.py
-index 60477d540..cd7b7c615 100644
+index 60477d5..cd7b7c6 100644
 --- a/lib/speech/speech_artifact_provenance.py
 +++ b/lib/speech/speech_artifact_provenance.py
 @@ -18,7 +18,7 @@ from lib.infra.schema_guards import is_finite_number, is_str
@@ -682,7 +682,7 @@ index 60477d540..cd7b7c615 100644
      return tuple(values)
  
 diff --git a/lib/speech/speech_composition/__init__.py b/lib/speech/speech_composition/__init__.py
-index bae334001..e04c3e400 100644
+index bae3340..e04c3e4 100644
 --- a/lib/speech/speech_composition/__init__.py
 +++ b/lib/speech/speech_composition/__init__.py
 @@ -80,6 +80,7 @@ class SpeechInputUtterance:
@@ -752,36 +752,33 @@ index bae334001..e04c3e400 100644
                      location=location,
                  )
 diff --git a/lib/speech/speech_presentation.py b/lib/speech/speech_presentation.py
-index 71c37e435..55c3be9b6 100644
+index 71c37e4..f8c57fb 100644
 --- a/lib/speech/speech_presentation.py
 +++ b/lib/speech/speech_presentation.py
 @@ -8,9 +8,11 @@ media probing, browser playback, and editor serialization remain adapters.
  import base64
  import math
  from dataclasses import dataclass
+-from typing import Literal, Protocol
 +from pathlib import Path
- from typing import Literal, Protocol
++from typing import TYPE_CHECKING, Literal, Protocol
  
  from lib.artifacts.artifact_manifest import ArtifactBasis, ArtifactBasisDescriptor
 +from lib.infra.content_digest import canonical_json_digest
  from lib.speech.narration_delivery import POST_PRODUCTION, USE_TTS
  from lib.speech.speech_artifact_provenance import (
      RenditionVariant,
-@@ -21,6 +23,13 @@ from lib.speech.speech_artifact_provenance import (
-     project_subtitle_utterances,
- )
+@@ -23,6 +25,9 @@ from lib.speech.speech_artifact_provenance import (
  from lib.speech.speech_composition import SpeechMode, SpeechOwner, SpeechPreparation
-+from dramaflow.speech.subtitle_alignment import (
-+    ALIGNER_VERSION,
-+    AlignedCueRecord,
-+    raw_utterances_from_preparation,
-+    read_alignment_cache,
-+    spoken_text_digest,
-+)
  from lib.speech.subtitle_sentences import subtitle_reading_units
  
++if TYPE_CHECKING:
++    from dramaflow.speech.subtitle_alignment import AlignedCueRecord
++
  MICROSECONDS_PER_SECOND = 1_000_000
-@@ -67,7 +76,7 @@ class PresentationMedia:
+ MediaSelection = Literal["current", "history"]
+ MediaCurrency = Literal["current", "stale"]
+@@ -67,7 +72,7 @@ class PresentationMedia:
  
  @dataclass(frozen=True, slots=True)
  class SubtitleCue:
@@ -790,7 +787,7 @@ index 71c37e435..55c3be9b6 100644
  
      start_microseconds: int
      duration_microseconds: int
-@@ -155,6 +164,71 @@ class MechanicalSubtitleTiming:
+@@ -155,6 +160,77 @@ class MechanicalSubtitleTiming:
          return tuple(cues)
  
  
@@ -799,7 +796,7 @@ index 71c37e435..55c3be9b6 100644
 +    """Forced-aligned subtitle cues computed from the selected audio and formal script."""
 +
 +    cues: tuple[AlignedCueRecord, ...]
-+    aligner_version: str = ALIGNER_VERSION
++    aligner_version: str = "fa-zh-v1"
 +
 +    @classmethod
 +    def read(
@@ -808,6 +805,12 @@ index 71c37e435..55c3be9b6 100644
 +        media: SelectedMediaEvidence,
 +        preparation: SpeechPreparation,
 +    ) -> RecordedSpeechTiming | None:
++        from dramaflow.speech.subtitle_alignment import (
++            raw_utterances_from_preparation,
++            read_alignment_cache,
++            spoken_text_digest,
++        )
++
 +        utterances = raw_utterances_from_preparation(preparation)
 +        if not utterances:
 +            return None
@@ -862,7 +865,7 @@ index 71c37e435..55c3be9b6 100644
  @dataclass(frozen=True, slots=True)
  class VideoPresentationTrack:
      media: PresentationMedia
-@@ -203,12 +277,13 @@ class SpeechPresentation:
+@@ -203,12 +279,13 @@ class SpeechPresentation:
      subtitles: tuple[SubtitleCue, ...]
      subtitle_basis: ArtifactBasis
      presentation_basis: ArtifactBasis
@@ -878,7 +881,7 @@ index 71c37e435..55c3be9b6 100644
              "schema_version": 1,
              "unit_id": self.unit_id,
              "variant": self.variant,
-@@ -217,12 +292,15 @@ class SpeechPresentation:
+@@ -217,12 +294,15 @@ class SpeechPresentation:
              "basis": ArtifactBasisDescriptor.from_basis(self.subtitle_basis).to_dict(),
              "cues": [cue.to_dict() for cue in self.subtitles],
          }
@@ -895,7 +898,7 @@ index 71c37e435..55c3be9b6 100644
              "schema_version": 1,
              "provenance": self.provenance,
              "unit_id": self.unit_id,
-@@ -239,6 +317,9 @@ class SpeechPresentation:
+@@ -239,6 +319,9 @@ class SpeechPresentation:
              "subtitles_adjustable": self.subtitles_adjustable,
              "subtitles_webvtt": self.subtitles_webvtt(),
          }
@@ -905,7 +908,7 @@ index 71c37e435..55c3be9b6 100644
  
  
  def materialize_speech_presentation(
-@@ -249,6 +330,7 @@ def materialize_speech_presentation(
+@@ -249,6 +332,7 @@ def materialize_speech_presentation(
      provider_audio_enabled: bool,
      narration_audio: PresentationMedia | None = None,
      timing: SubtitleTimingPolicy | None = None,
@@ -913,7 +916,7 @@ index 71c37e435..55c3be9b6 100644
      subtitle_sentences_prepared: bool = False,
  ) -> SpeechPresentation:
      """Materialize one validated presentation from selected real media."""
-@@ -318,6 +400,8 @@ def materialize_speech_presentation(
+@@ -318,6 +402,8 @@ def materialize_speech_presentation(
          subtitles=subtitles,
          subtitle_basis=subtitle_basis,
          presentation_basis=presentation_basis,
@@ -922,7 +925,7 @@ index 71c37e435..55c3be9b6 100644
      )
  
  
-@@ -374,6 +458,7 @@ __all__ = [
+@@ -374,6 +460,7 @@ __all__ = [
      "MediaSelection",
      "NarrationPresentationTrack",
      "PresentationMedia",
@@ -931,7 +934,7 @@ index 71c37e435..55c3be9b6 100644
      "SubtitleCue",
      "SubtitleTimingPolicy",
 diff --git a/lib/speech/speech_rate.py b/lib/speech/speech_rate.py
-index 56b0a9d62..827e0535c 100644
+index 56b0a9d..827e053 100644
 --- a/lib/speech/speech_rate.py
 +++ b/lib/speech/speech_rate.py
 @@ -21,7 +21,7 @@ from lib.infra.text_metrics import count_reading_units
@@ -944,7 +947,7 @@ index 56b0a9d62..827e0535c 100644
      "vi": 2.5,
      "ru": 2.5,
 diff --git a/lib/speech/subtitle_sentences.py b/lib/speech/subtitle_sentences.py
-index bddef7ea1..c78b24d80 100644
+index bddef7e..c78b24d 100644
 --- a/lib/speech/subtitle_sentences.py
 +++ b/lib/speech/subtitle_sentences.py
 @@ -15,6 +15,8 @@ _ZH_SENTENCE = re.compile(
@@ -990,7 +993,7 @@ index bddef7ea1..c78b24d80 100644
 +            cues.append(current)
 +    return tuple(cues)
 diff --git a/server/routers/assets/_asset_router_factory.py b/server/routers/assets/_asset_router_factory.py
-index 5910e43ec..f0243f4a3 100644
+index 5910e43..f0243f4 100644
 --- a/server/routers/assets/_asset_router_factory.py
 +++ b/server/routers/assets/_asset_router_factory.py
 @@ -52,6 +52,9 @@ from lib.project.asset_types import (
@@ -1058,7 +1061,7 @@ index 5910e43ec..f0243f4a3 100644
                  with project_change_source("webui"):
                      result = manager.update_asset_entry(asset_type, project_name, entry_name, _mutate)
 diff --git a/server/routers/generation/generate.py b/server/routers/generation/generate.py
-index 8f03a079e..1b2a74f22 100644
+index 8f03a07..1b2a74f 100644
 --- a/server/routers/generation/generate.py
 +++ b/server/routers/generation/generate.py
 @@ -11,6 +11,7 @@
@@ -1302,7 +1305,7 @@ index 8f03a079e..1b2a74f22 100644
      )
      queue = get_generation_queue()
 diff --git a/server/routers/projects/presentations.py b/server/routers/projects/presentations.py
-index 118e96fd5..fb9784602 100644
+index 118e96f..fb97846 100644
 --- a/server/routers/projects/presentations.py
 +++ b/server/routers/projects/presentations.py
 @@ -93,4 +93,29 @@ async def get_presentation(
@@ -1336,7 +1339,7 @@ index 118e96fd5..fb9784602 100644
 +
  __all__ = ["get_presentation_bundle_service", "get_presentation_read_model", "router"]
 diff --git a/server/routers/projects/projects.py b/server/routers/projects/projects.py
-index 94f724b5f..c87849912 100644
+index 94f724b..c878499 100644
 --- a/server/routers/projects/projects.py
 +++ b/server/routers/projects/projects.py
 @@ -254,7 +254,7 @@ async def create_project(
@@ -1375,7 +1378,7 @@ index 94f724b5f..c87849912 100644
                          default_duration=req.default_duration,
                          episode_target_duration=episode_target_duration,
 diff --git a/server/routers/projects/schemas.py b/server/routers/projects/schemas.py
-index 8c3d58c1e..bd054e18c 100644
+index 8c3d58c..bd054e1 100644
 --- a/server/routers/projects/schemas.py
 +++ b/server/routers/projects/schemas.py
 @@ -89,16 +89,17 @@ class CreateProjectRequest(BaseModel):
@@ -1407,7 +1410,7 @@ index 8c3d58c1e..bd054e18c 100644
      video_provider_i2v: str | None = None
      video_provider_r2v: str | None = None
 diff --git a/server/services/assets/asset_sheets.py b/server/services/assets/asset_sheets.py
-index 0be2c0d76..012a540bf 100644
+index 0be2c0d..012a540 100644
 --- a/server/services/assets/asset_sheets.py
 +++ b/server/services/assets/asset_sheets.py
 @@ -125,6 +125,26 @@ async def get_asset_sheet_status(
@@ -1453,7 +1456,7 @@ index 0be2c0d76..012a540bf 100644
              else scoped_rows
          )
 diff --git a/server/services/assets/voice_samples.py b/server/services/assets/voice_samples.py
-index 50c035f41..038a13f93 100644
+index 50c035f..038a13f 100644
 --- a/server/services/assets/voice_samples.py
 +++ b/server/services/assets/voice_samples.py
 @@ -25,6 +25,7 @@ from lib.infra.path_safety import safe_exists, safe_join
@@ -1552,7 +1555,7 @@ index 50c035f41..038a13f93 100644
          )
          enqueued = await services.queue.enqueue_task(
 diff --git a/server/services/media/narration_audio.py b/server/services/media/narration_audio.py
-index 309dcea6c..3edd6e5bb 100644
+index 309dcea..3edd6e5 100644
 --- a/server/services/media/narration_audio.py
 +++ b/server/services/media/narration_audio.py
 @@ -7,6 +7,7 @@ missing-only 选择只服务于用户显式要求生成旁白配音的这个入
@@ -1792,7 +1795,7 @@ index 309dcea6c..3edd6e5bb 100644
                  unit_id=state.unit_id,
                  source=caller.source,
 diff --git a/server/services/presentation/presentation_read_model.py b/server/services/presentation/presentation_read_model.py
-index c6ec892cc..eb2f5d8ff 100644
+index c6ec892..eb2f5d8 100644
 --- a/server/services/presentation/presentation_read_model.py
 +++ b/server/services/presentation/presentation_read_model.py
 @@ -1,6 +1,7 @@
@@ -1966,7 +1969,7 @@ index c6ec892cc..eb2f5d8ff 100644
 +    "schedule_unit_subtitle_alignment",
  ]
 diff --git a/server/services/project/project_settings_patch.py b/server/services/project/project_settings_patch.py
-index ce179201b..c33bd7a81 100644
+index ce17920..c33bd7a 100644
 --- a/server/services/project/project_settings_patch.py
 +++ b/server/services/project/project_settings_patch.py
 @@ -44,6 +44,7 @@ from lib.speech.speech_rate import (
@@ -1998,7 +2001,7 @@ index ce179201b..c33bd7a81 100644
                  else:
                      project.pop(field, None)
 diff --git a/server/services/tasks/generation_context.py b/server/services/tasks/generation_context.py
-index a3b6ba45b..e057f1562 100644
+index a3b6ba4..e057f15 100644
 --- a/server/services/tasks/generation_context.py
 +++ b/server/services/tasks/generation_context.py
 @@ -195,7 +195,9 @@ class SubmittedVideoLaneRequest:
@@ -2027,7 +2030,7 @@ index a3b6ba45b..e057f1562 100644
              audio_result = AudioLaneResult(
                  provider_model=ProviderModel(audio_target.provider_id, audio_target.model_id),
 diff --git a/server/services/tasks/generation_tasks.py b/server/services/tasks/generation_tasks.py
-index d928046b3..527dfa4f5 100644
+index d928046..527dfa4 100644
 --- a/server/services/tasks/generation_tasks.py
 +++ b/server/services/tasks/generation_tasks.py
 @@ -119,20 +119,22 @@ from lib.speech.audio_utils import (
@@ -2330,7 +2333,7 @@ index d928046b3..527dfa4f5 100644
 +            )
          return result
 diff --git a/tests/unit/lib/speech/test_speech_rate.py b/tests/unit/lib/speech/test_speech_rate.py
-index 4d2f01708..4fb9e97d7 100644
+index 4d2f017..4fb9e97 100644
 --- a/tests/unit/lib/speech/test_speech_rate.py
 +++ b/tests/unit/lib/speech/test_speech_rate.py
 @@ -27,7 +27,7 @@ class TestSpeechRateUnitsPerSecond:

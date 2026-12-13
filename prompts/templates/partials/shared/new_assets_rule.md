@@ -1,13 +1,13 @@
-# 本集新增资产（new_assets）
+# New Assets (`new_assets`)
 
-上方资产表列出全部已登记资产，括号里是别名。本集原文出场的资产，先对照表里的名字、别名与描述认人并核对造型：认得出且外观与已登记造型一致时，直接引用登记名（已有对应衍生则直接写 `本体/衍生`）。认不出的角色 / 场景 / 道具，或**已登记角色在本集出现与现有造型明显不同的持续换装 / 年龄 / 形态变化**，都在引用处写一个单个称呼，并在 `new_assets` 里为它列一项；列进 `new_assets` 的称呼与登记名一样可以引用。同类同名的称呼只列一项，没有新增资产时写空数组 `[]`。
+The asset table above lists all registered assets (aliases in parentheses). For every entity appearing in this episode, check its name, aliases, and appearance against the table first: if it matches an existing look, cite the registered name directly (or `Base/Derivative` if a matching derivative exists). For any unrecognized character/scene/prop, or **when a registered character has a lasting wardrobe, age, or form change distinct from existing looks**, cite a single temporary label in the script and add one entry in `new_assets` (deduplicate identical type+name; use `[]` if none).
 
-每项写 `type`、`name`（引用处写的称呼）、`decision` 和一句 `reason`（依据，如「第 3 段首次出场，有台词」）。`decision` 取以下四种之一：
+Each item provides `type`, `name` (exact label cited), `decision`, and one-line `reason`. Choose one `decision`:
 
-- `register`：登记为新资产。`description` 依据原文写可独立生图的外观，参照下方资产设计规则；原文里的其他称呼写进 `aliases`；需要比称呼更正式的登记名时填 `asset_name`。拥有独立人物身份的角色（即便长相酷似已登记角色）必须 `register`，不要归为 `derivative`。
-- `merge`：已登记资产的另一种称呼（如「将军」指的是已登记的「裴与」）。`target` 填同类登记名，或本次另一项新增资产的称呼；确认后称呼记为该资产的别名。
-- `derivative`：仅限同一角色的另一套持续外观（如跨镜/跨集的换装、少年时期、显著妆造变化），共享本体身份与声音；单场临时的污损、湿身、伤痕留在镜头描述，不建衍生。引用处与 `name` 必须用一个区别于已登记资产名及别名的单个临时称呼（如「少年裴与」「睡衣王昭曦」），不可直接写本体登记名；`target` 填本体登记名，`asset_name` 填衍生名（如「少年」「粉色睡衣」），`description` 只写相对本体的变化；确认后引用自动改写为 `本体/衍生名`。
-- `skip`：一次性出场、无需固定外观的人或物，只用文字描述，确认后不登记。
+- `register`: create a new asset. Write an image-ready `description` in English following the Asset design rules below; list alternate names in `aliases`; set `asset_name` if a more formal canonical name is needed. Distinct people must use `register` even if they look similar to an existing character.
+- `merge`: an alternate name for an existing asset. Set `target` to the registered asset name (or another new asset in this batch); once confirmed it becomes an alias.
+- `derivative`: only for another lasting look of the **same** character (cross-shot/cross-episode outfit change, younger age, major makeup shift), sharing base identity and voice; keep transient dirt, wetness, or wounds in shot prose instead. Use a temporary label distinct from the base name and aliases in both the script and `name`; set `target` to the base name, `asset_name` to the derivative suffix, and write only the delta from the base look in `description`.
+- `skip`: brief one-off person or object needing no fixed sheet; describe in prose only.
 
 ## Asset design
 
@@ -19,4 +19,4 @@ Register movable props that matter to the story, recognition or continuity. Trac
 
 Treat source facts and confirmed designs as binding. Fill only needed visual gaps with compatible design choices, distinguishing those choices from story evidence. Do not infer relationships, injuries, institutions or causes from a visual design. ArcReel supplies asset sheet layout and collects editable asset descriptions through its existing schema.
 
-`name` 与 `asset_name` 都是单个名字，衍生关系由 `target` 表达。已登记资产的描述保持原样，`merge` 与 `skip` 的 `description` 留空。
+Keep `name` and `asset_name` as single names; express derivation via `target`. Leave existing asset descriptions untouched, and leave `description` empty for `merge` and `skip`.

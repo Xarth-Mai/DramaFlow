@@ -1,12 +1,12 @@
-# 新增资产（new_assets）
+# New Assets (`new_assets`)
 
-上方资产表列出全部已登记的角色、场景、道具，括号里是别名。短片里要出场的资产，先对照表里的名字、别名与描述核对身份与造型：表里已有且造型一致的直接引用登记名（已有对应衍生则直接写 `本体/衍生`）。表里没有、需要固定外观的角色 / 场景 / 道具，或**已登记角色出现与现有造型明显不同的持续换装 / 形态变化**，都在引用处写一个简短的单个称呼，并在 `new_assets` 里为它列一项；列进 `new_assets` 的称呼与登记名一样可以引用。同类同名的称呼只列一项，没有新增资产时写空数组 `[]`。商品只引用已登记的商品名，不列进 `new_assets`。
+The asset table above lists all registered characters, scenes, and props (aliases in parentheses). Check every appearing entity against the table first: cite matching registered names directly (or `Base/Derivative` for an existing derivative). For any new character/scene/prop needing a fixed look, or **a registered character with a lasting wardrobe or look change**, cite a concise single label and add one entry in `new_assets` (deduplicate by type+name; use `[]` if none). Always cite registered products directly and never add products to `new_assets`.
 
-每项写 `type`、`name`（引用处写的称呼）、`decision` 和一句 `reason`（依据，如「开场到结尾的主角」）。`decision` 取以下四种之一：
+Each item provides `type`, `name` (exact label cited), `decision`, and one-line `reason`:
 
-- `register`：登记为新资产。`description` 写能直接用来生成资产图的外观（角色写长相与服装，场景写空间与陈设，道具写形制与材质）；其他称呼写进 `aliases`；需要比称呼更正式的登记名时填 `asset_name`。
-- `merge`：已登记资产的另一种称呼（如「姐姐」指的是已登记的「小美」）。`target` 填同类登记名，或本次另一项新增资产的称呼。
-- `derivative`：仅限同一角色的另一套持续外观（如换装、不同妆造），共享本体身份与声音。引用处与 `name` 必须用一个区别于已登记资产名及别名的单个临时称呼（如「运动装小美」），不可直接写本体登记名；`target` 填本体登记名，`asset_name` 填衍生名，`description` 只写相对本体的变化；确认后引用自动改写为 `本体/衍生名`。
-- `skip`：一闪而过、无需固定外观的人或物，只用文字描述，不登记。
+- `register`: create a new asset with an image-ready English `description` (face & outfit for characters, space & fixtures for scenes, form & material for props), optional `aliases`, and optional canonical `asset_name`.
+- `merge`: alternate name for an existing asset; set `target` to the registered name or another new asset in this batch.
+- `derivative`: lasting alternate look for the same character sharing base identity and voice; use a label distinct from the base name/aliases in both the script and `name`, set `target` to the base name, `asset_name` to the derivative suffix, and describe only the delta in `description`.
+- `skip`: fleeting person or object needing no fixed sheet; describe in prose only.
 
-`name` 与 `asset_name` 都是单个名字，衍生关系由 `target` 表达。已登记资产的描述保持原样，`merge` 与 `skip` 的 `description` 留空。
+Keep `name` and `asset_name` as single names; express derivation via `target`. Leave existing asset descriptions untouched, and leave `description` empty for `merge` and `skip`.

@@ -1,5 +1,5 @@
 diff --git a/lib/artifacts/artifact_currency.py b/lib/artifacts/artifact_currency.py
-index a686c5904..3dab95dd2 100644
+index a686c59..3dab95d 100644
 --- a/lib/artifacts/artifact_currency.py
 +++ b/lib/artifacts/artifact_currency.py
 @@ -17,6 +17,7 @@ from lib.artifacts.artifact_manifest import (
@@ -84,7 +84,7 @@ index a686c5904..3dab95dd2 100644
          if entry is None or entry.artifact_path != comparison.artifact_path:
              return None
 diff --git a/lib/artifacts/artifact_input_claims.py b/lib/artifacts/artifact_input_claims.py
-index e2fc656ca..5048c9fa4 100644
+index e2fc656..5048c9f 100644
 --- a/lib/artifacts/artifact_input_claims.py
 +++ b/lib/artifacts/artifact_input_claims.py
 @@ -5,8 +5,8 @@
@@ -157,7 +157,7 @@ index e2fc656ca..5048c9fa4 100644
  
  
 diff --git a/lib/artifacts/generation_input.py b/lib/artifacts/generation_input.py
-index c63feb53c..ed8407ccd 100644
+index c63feb5..ed8407c 100644
 --- a/lib/artifacts/generation_input.py
 +++ b/lib/artifacts/generation_input.py
 @@ -58,7 +58,18 @@ from lib.prompts.prompt_builders import (
@@ -302,7 +302,7 @@ index c63feb53c..ed8407ccd 100644
      if image_prompt is None:
          assembly.gap(InputGap(PROMPT_PENDING_CODE, name=resource_id))
 diff --git a/lib/artifacts/planner_assets.py b/lib/artifacts/planner_assets.py
-index 6c88fc137..722ac4036 100644
+index 6c88fc1..722ac40 100644
 --- a/lib/artifacts/planner_assets.py
 +++ b/lib/artifacts/planner_assets.py
 @@ -13,6 +13,7 @@ from lib.artifacts.artifact_manifest import (
@@ -392,7 +392,7 @@ index 6c88fc137..722ac4036 100644
          if target is None:
              self._planned.add("storyboards")
 diff --git a/lib/artifacts/visual_artifact_provenance.py b/lib/artifacts/visual_artifact_provenance.py
-index 658699633..6e8d4dff8 100644
+index 6586996..6e8d4df 100644
 --- a/lib/artifacts/visual_artifact_provenance.py
 +++ b/lib/artifacts/visual_artifact_provenance.py
 @@ -230,8 +230,9 @@ def build_storyboard_image_visual_basis(
@@ -416,7 +416,7 @@ index 658699633..6e8d4dff8 100644
          inputs["style"] = style_input
      _add_style_description(inputs, style_description)
 diff --git a/lib/generation/task_failure.py b/lib/generation/task_failure.py
-index c5694550e..33f6ea8f4 100644
+index c569455..33f6ea8 100644
 --- a/lib/generation/task_failure.py
 +++ b/lib/generation/task_failure.py
 @@ -48,6 +48,7 @@ CAPABILITY_FAILURE_CODES: frozenset[str] = frozenset(
@@ -447,7 +447,7 @@ index c5694550e..33f6ea8f4 100644
  )
  
 diff --git a/lib/generation/task_failure_encoding.py b/lib/generation/task_failure_encoding.py
-index d4681d7c0..d2e1ee25f 100644
+index d4681d7..d2e1ee2 100644
 --- a/lib/generation/task_failure_encoding.py
 +++ b/lib/generation/task_failure_encoding.py
 @@ -8,10 +8,12 @@
@@ -517,7 +517,7 @@ index d4681d7c0..d2e1ee25f 100644
      """结构化编码失败原因，编不出来返回 None 交调用方降级。
  
 diff --git a/lib/i18n/en/errors.py b/lib/i18n/en/errors.py
-index 2606e70b7..c443e95f2 100644
+index 2606e70..c443e95 100644
 --- a/lib/i18n/en/errors.py
 +++ b/lib/i18n/en/errors.py
 @@ -885,4 +885,14 @@ MESSAGES = {
@@ -536,7 +536,7 @@ index 2606e70b7..c443e95f2 100644
 +
  }
 diff --git a/lib/i18n/ru/errors.py b/lib/i18n/ru/errors.py
-index a02fe99d6..71e3fd00a 100644
+index a02fe99..71e3fd0 100644
 --- a/lib/i18n/ru/errors.py
 +++ b/lib/i18n/ru/errors.py
 @@ -882,4 +882,14 @@ MESSAGES = {
@@ -555,7 +555,7 @@ index a02fe99d6..71e3fd00a 100644
 +
  }
 diff --git a/lib/i18n/vi/errors.py b/lib/i18n/vi/errors.py
-index 876f7e299..f5846a6fd 100644
+index 876f7e2..f5846a6 100644
 --- a/lib/i18n/vi/errors.py
 +++ b/lib/i18n/vi/errors.py
 @@ -887,4 +887,14 @@ MESSAGES = {
@@ -574,7 +574,7 @@ index 876f7e299..f5846a6fd 100644
 +
  }
 diff --git a/lib/i18n/zh/errors.py b/lib/i18n/zh/errors.py
-index 48642aed7..a467ffc11 100644
+index 48642ae..a467ffc 100644
 --- a/lib/i18n/zh/errors.py
 +++ b/lib/i18n/zh/errors.py
 @@ -836,4 +836,14 @@ MESSAGES = {
@@ -593,7 +593,7 @@ index 48642aed7..a467ffc11 100644
 +
  }
 diff --git a/lib/project/reference_index.py b/lib/project/reference_index.py
-index 8dd73d499..c14f20cdb 100644
+index 8dd73d4..c14f20c 100644
 --- a/lib/project/reference_index.py
 +++ b/lib/project/reference_index.py
 @@ -41,6 +41,7 @@ from lib.project.asset_types import ASSET_SPECS, DERIVATIVES_FIELD, normalize_as
@@ -643,7 +643,7 @@ index 8dd73d499..c14f20cdb 100644
                      owner = FileOwner("segment", id=item_id, episode=episode)
                      self._resources.update((resource_type, item_id) for resource_type in _SEGMENT_RESOURCE_TYPES)
 diff --git a/lib/script/reference_video/artifact_selection.py b/lib/script/reference_video/artifact_selection.py
-index 9b456b21a..2095ae361 100644
+index 9b456b2..2095ae3 100644
 --- a/lib/script/reference_video/artifact_selection.py
 +++ b/lib/script/reference_video/artifact_selection.py
 @@ -1,5 +1,6 @@
@@ -746,7 +746,7 @@ index 9b456b21a..2095ae361 100644
 -__all__ = ["CurrentReferenceAssets"]
 +__all__ = ["CurrentReferenceAssets", "current_segment_storyboard"]
 diff --git a/lib/script/reference_video/prompt_render.py b/lib/script/reference_video/prompt_render.py
-index 74a0d68df..adbf08b31 100644
+index 74a0d68..adbf08b 100644
 --- a/lib/script/reference_video/prompt_render.py
 +++ b/lib/script/reference_video/prompt_render.py
 @@ -18,7 +18,8 @@
@@ -1069,7 +1069,7 @@ index 74a0d68df..adbf08b31 100644
              resolved[name] = path
      return resolved
 diff --git a/lib/script/reference_video/reference_assets.py b/lib/script/reference_video/reference_assets.py
-index aa1b63c54..826c0288c 100644
+index aa1b63c..826c028 100644
 --- a/lib/script/reference_video/reference_assets.py
 +++ b/lib/script/reference_video/reference_assets.py
 @@ -9,10 +9,12 @@ from lib.backends.input_limits import InputLimit
@@ -1127,7 +1127,7 @@ index aa1b63c54..826c0288c 100644
  
  
 diff --git a/lib/script/reference_video/request_projection.py b/lib/script/reference_video/request_projection.py
-index 016ad3d06..d46c84296 100644
+index 016ad3d..d46c842 100644
 --- a/lib/script/reference_video/request_projection.py
 +++ b/lib/script/reference_video/request_projection.py
 @@ -16,6 +16,8 @@ from dataclasses import dataclass, field
@@ -1269,7 +1269,7 @@ index 016ad3d06..d46c84296 100644
          request_duration: DurationSlot | None = None
          cost: VideoRequestCostFacts | None = None
 diff --git a/lib/script/reference_video/script_preview.py b/lib/script/reference_video/script_preview.py
-index f118df6ba..f3c8e305a 100644
+index f118df6..f3c8e30 100644
 --- a/lib/script/reference_video/script_preview.py
 +++ b/lib/script/reference_video/script_preview.py
 @@ -72,10 +72,13 @@ def derive_utterances(text: str) -> tuple[list[Utterance], list[dict[str, Any]]]
@@ -1309,7 +1309,7 @@ index f118df6ba..f3c8e305a 100644
                  warnings.append(_warning(WARN_SILENT_EPISODE))
              else:
 diff --git a/lib/script/reference_video/text_parser.py b/lib/script/reference_video/text_parser.py
-index 7810b3ad0..123f83d74 100644
+index 7810b3a..123f83d 100644
 --- a/lib/script/reference_video/text_parser.py
 +++ b/lib/script/reference_video/text_parser.py
 @@ -4,7 +4,7 @@
@@ -1398,7 +1398,7 @@ index 7810b3ad0..123f83d74 100644
  
      parts.append(text[last:])
 diff --git a/lib/script/script_models.py b/lib/script/script_models.py
-index 5fcf4cabf..408a33ba8 100644
+index 5fcf4ca..408a33b 100644
 --- a/lib/script/script_models.py
 +++ b/lib/script/script_models.py
 @@ -93,13 +93,10 @@ class Utterance(BaseModel):
@@ -1495,7 +1495,7 @@ index 5fcf4cabf..408a33ba8 100644
  
  def resolve_content_mode(script: dict[str, Any], project: dict[str, Any]) -> str:
 diff --git a/lib/script/script_writer.py b/lib/script/script_writer.py
-index b567372a7..e7d9f9817 100644
+index b567372..d6784a5 100644
 --- a/lib/script/script_writer.py
 +++ b/lib/script/script_writer.py
 @@ -8,6 +8,7 @@ from pydantic import ValidationError
@@ -1506,16 +1506,21 @@ index b567372a7..e7d9f9817 100644
  from lib.infra.async_thread import run_sync_transaction
  from lib.infra.content_digest import canonical_json_digest
  from lib.project.project_manager import ProjectManager, resolve_episode_script_binding
-@@ -180,11 +181,19 @@ class ScriptWriter:
+@@ -180,11 +181,24 @@ class ScriptWriter:
                  "scenes、props 为名称数组。utterances 为有序台词数组，每项含 kind=dialogue、speaker、text，无台词用空数组。"
              )
          )
++        try:
++            current_script = self.pm.load_script(self.name, self.file)
++        except Exception:
++            current_script = None
 +        director_context = build_script_writer_director_context(
 +            self.pm,
 +            self.name,
 +            self.project,
 +            self.episode,
 +            self.source.text,
++            script=current_script,
 +        )
          return (
              "按顺序将各段原文拆成镜头。每行只输出一镜 JSON 对象，不要数组、代码围栏、镜号或解释。"
@@ -1527,7 +1532,7 @@ index b567372a7..e7d9f9817 100644
              + json.dumps(parts, ensure_ascii=False)
          )
 diff --git a/lib/script/storyboard_sequence.py b/lib/script/storyboard_sequence.py
-index aa45eb373..ad0b4e09b 100644
+index aa45eb3..ad0b4e0 100644
 --- a/lib/script/storyboard_sequence.py
 +++ b/lib/script/storyboard_sequence.py
 @@ -2,14 +2,19 @@
@@ -1740,7 +1745,7 @@ index aa45eb373..ad0b4e09b 100644
      return (items, id_field, char_field, "scenes", "props")
  
 diff --git a/lib/video_review/contact_sheet.py b/lib/video_review/contact_sheet.py
-index 3863e5b34..e5cb2cbe3 100644
+index 3863e5b..e5cb2cb 100644
 --- a/lib/video_review/contact_sheet.py
 +++ b/lib/video_review/contact_sheet.py
 @@ -12,6 +12,7 @@
@@ -1771,8 +1776,28 @@ index 3863e5b34..e5cb2cbe3 100644
      images = await _extract_frames(video_path, indices)
      chunks = [
          (
+diff --git a/server/agent_toolset/toolset.py b/server/agent_toolset/toolset.py
+index a6148ba..d65fb13 100644
+--- a/server/agent_toolset/toolset.py
++++ b/server/agent_toolset/toolset.py
+@@ -5,6 +5,7 @@ from typing import Any
+ 
+ from pydantic import ValidationError
+ 
++from dramaflow.director.tools import CONTINUITY_TOOLS
+ from server.agent_toolset.agent_memory import AGENT_MEMORY_TOOLS
+ from server.agent_toolset.asset_library import ASSET_LIBRARY_TOOLS
+ from server.agent_toolset.content_read import CONTENT_READ_TOOLS
+@@ -56,6 +57,7 @@ AGENT_TOOLSET: tuple[AgentToolDeclaration, ...] = (
+     *EPISODE_PLANNING_TOOLS,
+     *PROJECT_TRASH_TOOLS,
+     *AGENT_MEMORY_TOOLS,
++    *CONTINUITY_TOOLS,
+ )
+ 
+ _BY_NAME: dict[str, AgentToolDeclaration] = {declaration.name: declaration for declaration in AGENT_TOOLSET}
 diff --git a/server/routers/generation/generate.py b/server/routers/generation/generate.py
-index 1b2a74f22..c8105dba3 100644
+index 1b2a74f..c8105db 100644
 --- a/server/routers/generation/generate.py
 +++ b/server/routers/generation/generate.py
 @@ -23,6 +23,7 @@ from lib.artifacts.artifact_activation import (
@@ -1819,7 +1844,7 @@ index 1b2a74f22..c8105dba3 100644
          resolved = find_storyboard_item(items, id_field, segment_id)
          if resolved is None:
 diff --git a/server/routers/generation/reference_videos.py b/server/routers/generation/reference_videos.py
-index ae6d49158..2852449d4 100644
+index ae6d491..2852449 100644
 --- a/server/routers/generation/reference_videos.py
 +++ b/server/routers/generation/reference_videos.py
 @@ -49,6 +49,7 @@ from lib.script.reference_video.script_preview import build_script_preview
@@ -1861,7 +1886,7 @@ index ae6d49158..2852449d4 100644
      try:
          spec = TaskSpec.from_request(
 diff --git a/server/routers/generation/shot_uploads.py b/server/routers/generation/shot_uploads.py
-index fc934f82f..24874d08f 100644
+index fc934f8..24874d0 100644
 --- a/server/routers/generation/shot_uploads.py
 +++ b/server/routers/generation/shot_uploads.py
 @@ -26,7 +26,7 @@ from lib.project.project_change_hints import project_change_source
@@ -1889,7 +1914,7 @@ index fc934f82f..24874d08f 100644
                  raise HTTPException(status_code=404, detail=_t("segment_not_found", id=shot_id))
              try:
 diff --git a/server/services/admission/image_references.py b/server/services/admission/image_references.py
-index d9e57f48e..db3edbe4a 100644
+index d9e57f4..db3edbe 100644
 --- a/server/services/admission/image_references.py
 +++ b/server/services/admission/image_references.py
 @@ -7,6 +7,7 @@ from typing import Any, Literal
@@ -1987,7 +2012,7 @@ index d9e57f48e..db3edbe4a 100644
              expected_rel = resource_relative_path("storyboards", previous_id)
              if expected_rel not in {ref.artifact_path for ref in assembled.references}:
 diff --git a/server/services/admission/reference_prompt_preview.py b/server/services/admission/reference_prompt_preview.py
-index b2096d3d2..fd0e8ea89 100644
+index b2096d3..fd0e8ea 100644
 --- a/server/services/admission/reference_prompt_preview.py
 +++ b/server/services/admission/reference_prompt_preview.py
 @@ -4,12 +4,15 @@ from collections.abc import Callable
@@ -2061,7 +2086,7 @@ index b2096d3d2..fd0e8ea89 100644
          code = result["unavailable"]
          result["unavailable_code"] = code
 diff --git a/server/services/admission/storyboard_batch.py b/server/services/admission/storyboard_batch.py
-index f4093a127..967156bc9 100644
+index f4093a1..967156b 100644
 --- a/server/services/admission/storyboard_batch.py
 +++ b/server/services/admission/storyboard_batch.py
 @@ -11,7 +11,7 @@ from lib.artifacts.artifact_activation import (
@@ -2199,7 +2224,7 @@ index f4093a127..967156bc9 100644
      active_ids = await active_storyboard_ids(
          queue,
 diff --git a/server/services/admission/video_batch_admission.py b/server/services/admission/video_batch_admission.py
-index 3415a4b70..62d76023f 100644
+index 3415a4b..62d7602 100644
 --- a/server/services/admission/video_batch_admission.py
 +++ b/server/services/admission/video_batch_admission.py
 @@ -19,6 +19,7 @@ from dataclasses import replace
@@ -2313,7 +2338,7 @@ index 3415a4b70..62d76023f 100644
  
      return BatchAdmission(
 diff --git a/server/services/currency/video_artifact_currency.py b/server/services/currency/video_artifact_currency.py
-index 7e0af4e65..714980813 100644
+index 7e0af4e..7149808 100644
 --- a/server/services/currency/video_artifact_currency.py
 +++ b/server/services/currency/video_artifact_currency.py
 @@ -49,12 +49,13 @@ def freeze_video_speech_facts(
@@ -2332,7 +2357,7 @@ index 7e0af4e65..714980813 100644
          )
          if preparation.mode is SpeechMode.CHARACTER_SPEECH and include_voice_styles
 diff --git a/server/services/media/image_review.py b/server/services/media/image_review.py
-index 6442f8518..ed7dca522 100644
+index 6442f85..ed7dca5 100644
 --- a/server/services/media/image_review.py
 +++ b/server/services/media/image_review.py
 @@ -62,7 +62,7 @@ class InspectImagesRequest(BaseModel):
@@ -2360,7 +2385,7 @@ index 6442f8518..ed7dca522 100644
              logger.warning("查找分镜时跳过无法读取的剧本: %s", script_name, exc_info=True)
              continue
 diff --git a/server/services/media/storyboards.py b/server/services/media/storyboards.py
-index 60c436b8f..f748deceb 100644
+index 60c436b..f748dec 100644
 --- a/server/services/media/storyboards.py
 +++ b/server/services/media/storyboards.py
 @@ -92,6 +92,9 @@ class GenerateStoryboardsRequest(BaseModel):
@@ -2391,7 +2416,7 @@ index 60c436b8f..f748deceb 100644
                  image_limit=image_limit,
                  active_ids=active_ids,
 diff --git a/server/services/media/video_review.py b/server/services/media/video_review.py
-index c2689e67c..1449138cb 100644
+index c2689e6..1449138 100644
 --- a/server/services/media/video_review.py
 +++ b/server/services/media/video_review.py
 @@ -10,7 +10,7 @@ import asyncio
@@ -2505,7 +2530,7 @@ index c2689e67c..1449138cb 100644
                  for unit_id, version, video in targets
              )
 diff --git a/server/services/tasks/formal_image_commit.py b/server/services/tasks/formal_image_commit.py
-index 3f480bbc7..1292dfdb9 100644
+index 3f480bb..1292dfd 100644
 --- a/server/services/tasks/formal_image_commit.py
 +++ b/server/services/tasks/formal_image_commit.py
 @@ -265,7 +265,7 @@ def _write_storyboard_image_metadata(
@@ -2541,7 +2566,7 @@ index 3f480bbc7..1292dfdb9 100644
              frozen_images=frozen_references.descriptors,
              aspect_ratio=plan.aspect_ratio,
 diff --git a/server/services/tasks/generation_tasks.py b/server/services/tasks/generation_tasks.py
-index 527dfa4f5..0b621475b 100644
+index 527dfa4..0b62147 100644
 --- a/server/services/tasks/generation_tasks.py
 +++ b/server/services/tasks/generation_tasks.py
 @@ -111,6 +111,7 @@ from lib.script.script_skeleton import SKELETON_ENTITY_TYPES, SKELETON_ITEM_LABE
@@ -2614,7 +2639,7 @@ index 527dfa4f5..0b621475b 100644
          async def _pre_submit(_generator: Any) -> None:
              await _assert_claims_usable()
 diff --git a/server/services/tasks/image_edit_tasks.py b/server/services/tasks/image_edit_tasks.py
-index a4d0154f8..8eeb1ccf5 100644
+index a4d0154..8eeb1cc 100644
 --- a/server/services/tasks/image_edit_tasks.py
 +++ b/server/services/tasks/image_edit_tasks.py
 @@ -11,6 +11,7 @@
@@ -2695,7 +2720,7 @@ index a4d0154f8..8eeb1ccf5 100644
          except BaseException:
              _frozen.cleanup()
 diff --git a/server/services/tasks/reference_video_tasks.py b/server/services/tasks/reference_video_tasks.py
-index 7ff329984..bd1d039a0 100644
+index 7ff3299..bd1d039 100644
 --- a/server/services/tasks/reference_video_tasks.py
 +++ b/server/services/tasks/reference_video_tasks.py
 @@ -25,6 +25,7 @@ from lib.artifacts.visual_artifact_provenance import (
@@ -2823,7 +2848,7 @@ index 7ff329984..bd1d039a0 100644
                      constrained_entries,
                      generator.generate_video_async(
 diff --git a/tests/unit/lib/script/reference_video/test_reference_video_prompt_render.py b/tests/unit/lib/script/reference_video/test_reference_video_prompt_render.py
-index 81f15bc72..1cbb485fa 100644
+index 81f15bc..1cbb485 100644
 --- a/tests/unit/lib/script/reference_video/test_reference_video_prompt_render.py
 +++ b/tests/unit/lib/script/reference_video/test_reference_video_prompt_render.py
 @@ -67,14 +67,55 @@ def test_native_tier_binds_audio_in_speaker_first_appearance_order():
@@ -2964,7 +2989,7 @@ index 81f15bc72..1cbb485fa 100644
 +    assert "detailed_description:\n[Shot 1] Locked off.\n- Total duration and ending:" in picture
 +    assert sound == "overall_soundscape: Room tone.\nnon_diegetic_music: No music."
 diff --git a/tests/unit/lib/script/test_script_models.py b/tests/unit/lib/script/test_script_models.py
-index 62a03c398..99106e898 100644
+index 62a03c3..99106e8 100644
 --- a/tests/unit/lib/script/test_script_models.py
 +++ b/tests/unit/lib/script/test_script_models.py
 @@ -49,10 +49,10 @@ class TestScriptModels:

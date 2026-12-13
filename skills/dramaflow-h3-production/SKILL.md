@@ -36,3 +36,9 @@ For contact, complex blocking or uncertain timing, use [motion and previsualizat
   3. All reference images have short side ≥ 720px with no thumbnails or heavy compression artifacts.
   4. Shot order, `At MM:SS.mmm` timestamps, verbatim lines, and speaker attributions have no omissions, drift, or cutoff risk.
   5. Submit via `submit_video_generation` only after passing all checks; if a completed generation fails only on download, recover the result instead of paying twice.
+
+## 4. Seam-Type Scheduling, Observed Continuity & Anti-Drift
+
+- **Schedule by `seam_type`**: run `independent`, `same_scene`, `time_jump`, and `scene_change` units concurrently once their assets and voice samples are ready. For `continuous_action` seams, wait until the predecessor's actual exit state is inspected via `inspect_video_units(boundary_frames=True)` or `at_seconds` and recorded with `record_unit_observation`.
+- **Anti-cumulative-drift & H3 Prism reference reality**: production `h3-video-prism` runs as multi-image reference (`max_reference_images=9`), not frame-exact `start_image` continuation. Keep approved base character sheets as the identity anchor (never inherit a drifted face from a prior clip), select a clean `seam_frame_s` rather than blindly trusting the raw final frame, and state the confirmed entry pose, anatomical left/right hand contact, and prop custody explicitly.
+- **Storyboard semantic admission**: for complex physical transitions (e.g., prone-to-seated, grabs, transfers, falls), cover `initial`, `contact`, and `result` phases in the storyboard and verify critical prop traits (color, cap, count) before paying for H3. If a unit is regenerated, re-inspect and update `record_unit_observation` so downstream `continuous_action` dependents never inherit stale versions.

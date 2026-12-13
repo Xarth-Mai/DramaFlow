@@ -1,5 +1,5 @@
 diff --git a/agent_runtime_profile/.agents/skills/edit-video/SKILL.md b/agent_runtime_profile/.agents/skills/edit-video/SKILL.md
-index 1bad44593..27958a857 100644
+index 1bad445..fd8d1b4 100644
 --- a/agent_runtime_profile/.agents/skills/edit-video/SKILL.md
 +++ b/agent_runtime_profile/.agents/skills/edit-video/SKILL.md
 @@ -99,3 +99,5 @@ BGM 音频文件由创作者在 Web 端剪辑视图上传；摆放操作随本
@@ -9,7 +9,7 @@ index 1bad44593..27958a857 100644
 +
 +**Mandatory for short-drama final cuts**: follow the full post-production order before calling `render_final_cut` (unless the user explicitly requests a music-free or review cut): footage/seam review -> clip selection & trims -> verify FunASR forced-aligned subtitles -> narrative BGM spotting via [dramaflow-bgm-scoring](../dramaflow-bgm-scoring/SKILL.md) (`get_timeline(view="bgm")` -> `browse_shared_bgm` -> `register_shared_bgm` -> `edit_timeline`) -> first-appearance character intro Lower-Third overlays (`insert_overlay` per `dramaflow-delivery-qc/references/character-intro.md`) -> render & verify per [dramaflow-delivery-qc](../dramaflow-delivery-qc/SKILL.md).
 diff --git a/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md b/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md
-index b9aaf6e93..bd7b0dc89 100644
+index b9aaf6e..bd7b0dc 100644
 --- a/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md
 +++ b/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md
 @@ -66,3 +66,4 @@ description: 为项目的角色、场景、道具、商品及角色衍生生成
@@ -18,7 +18,7 @@ index b9aaf6e93..bd7b0dc89 100644
  - **商品**：与原图品牌文字、配色、材质、比例与结构一致，不出现手部、模特及其他出镜人物。
 +- 短剧人物四视图、场景五视角、道具七视角与角色持久换装衍生规范见 [dramaflow-directing](../dramaflow-directing/SKILL.md)。
 diff --git a/agent_runtime_profile/.agents/skills/generate-narration-audio/SKILL.md b/agent_runtime_profile/.agents/skills/generate-narration-audio/SKILL.md
-index 0dbfd24b6..68ce66613 100644
+index 0dbfd24..68ce666 100644
 --- a/agent_runtime_profile/.agents/skills/generate-narration-audio/SKILL.md
 +++ b/agent_runtime_profile/.agents/skills/generate-narration-audio/SKILL.md
 @@ -43,3 +43,4 @@ description: 查询音频能力与可用音色、配置项目 TTS、生成或重
@@ -27,7 +27,7 @@ index 0dbfd24b6..68ce66613 100644
  - 遇到 `narration_tts_*` 配置问题时，先用 `get_model_capabilities({"media_type": "audio"})` 查有效模型与音色，经用户确认后用 `patch_project` 补齐再重试（继续做视频不依赖 TTS）。
 +- 剧情参考生视频项目由视频模型原生演绎对白与角色心声，不走独立旁白 TTS；角色参考音频请使用 `generate_character_voice_sample` 传 `description` 与简短试听 `text` 走音色设计模型，详见 [dramaflow-h3-production](../dramaflow-h3-production/SKILL.md)。
 diff --git a/agent_runtime_profile/.agents/skills/generate-script/SKILL.md b/agent_runtime_profile/.agents/skills/generate-script/SKILL.md
-index aef07a5e8..0852db267 100644
+index aef07a5..8aba57d 100644
 --- a/agent_runtime_profile/.agents/skills/generate-script/SKILL.md
 +++ b/agent_runtime_profile/.agents/skills/generate-script/SKILL.md
 @@ -22,3 +22,4 @@ user-invocable: false
@@ -36,7 +36,7 @@ index aef07a5e8..0852db267 100644
  - 操作失败时按 `problems` 定位并修正。版本冲突时重读正式稿，核对并发改动后重新组织操作。提交后按回执报告修改范围与需重新生成的条目。
 +- **Mandatory for drama scripting**: load [dramaflow-directing](../dramaflow-directing/SKILL.md) before writing or patching to enforce episode directing context, motivated protagonist voice-over with dynamic vocal layering, English visual/soundscape prompts (verbatim source-language speech/names), and lasting wardrobe `derivative` assets.
 diff --git a/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md b/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md
-index 3b333e1ab..abb1753b5 100644
+index 3b333e1..abb1753 100644
 --- a/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md
 +++ b/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md
 @@ -53,3 +53,5 @@ description: 为分镜生成、预览、局部编辑、配置尾帧或回滚分
@@ -46,7 +46,7 @@ index 3b333e1ab..abb1753b5 100644
 +
 +参考生视频整段故事板规划、送 H3 前审图与局部修图保活规范见 [dramaflow-h3-production](../dramaflow-h3-production/SKILL.md)。
 diff --git a/agent_runtime_profile/.agents/skills/generate-video/SKILL.md b/agent_runtime_profile/.agents/skills/generate-video/SKILL.md
-index 12b942d14..d2b9b690c 100644
+index 12b942d..ed812d6 100644
 --- a/agent_runtime_profile/.agents/skills/generate-video/SKILL.md
 +++ b/agent_runtime_profile/.agents/skills/generate-video/SKILL.md
 @@ -45,3 +45,4 @@ description: 为分镜或自包含视频单元生成、预检报价、重做、
@@ -55,7 +55,7 @@ index 12b942d14..d2b9b690c 100644
  - 按[生成结果契约](../video-workflow/references/generation-results.md)汇报逐 ID 结果（`succeeded` / `failed` / `blocked` / `skipped`）与四条独立状态轴；`stale` 成片仍可用，重做会再次产生费用。
 +- **Mandatory for drama H3 video**: load [dramaflow-h3-production](../dramaflow-h3-production/SKILL.md) before submission to enforce English H3 REF2VA prompts, vocal layering instructions, reference attachments, and the 7,000-character budget.
 diff --git a/agent_runtime_profile/.agents/skills/video-workflow/SKILL.md b/agent_runtime_profile/.agents/skills/video-workflow/SKILL.md
-index 40e77cfd4..b038ec8c7 100644
+index 40e77cf..d934208 100644
 --- a/agent_runtime_profile/.agents/skills/video-workflow/SKILL.md
 +++ b/agent_runtime_profile/.agents/skills/video-workflow/SKILL.md
 @@ -47,3 +47,4 @@ description: 编排 ArcReel 视频项目的端到端制作工作流（覆盖剧
@@ -64,7 +64,7 @@ index 40e77cfd4..b038ec8c7 100644
  - 旁白配音见 [generate-narration-audio](../generate-narration-audio/SKILL.md)。需要剪辑时可用 `mcp__arcreel__create_timeline` 从脚本创建时间线，按 [edit-video](../edit-video/SKILL.md) 审片、剪辑与导出。
 +- **Mandatory for short-drama projects**: load and execute the corresponding DramaFlow skills at every stage without skipping—`dramaflow-directing` for scripting/patching, `dramaflow-h3-production` for storyboards/voices/H3 video, `dramaflow-bgm-scoring` for shared BGM scoring, and `dramaflow-delivery-qc` for forced-aligned subtitle verification and audit; advance ready units immediately and prepare next episodes in parallel.
 diff --git a/agent_runtime_profile/AGENTS.drama.md b/agent_runtime_profile/AGENTS.drama.md
-index 2cc87db88..18bf63b9b 100644
+index 2cc87db..78f95b3 100644
 --- a/agent_runtime_profile/AGENTS.drama.md
 +++ b/agent_runtime_profile/AGENTS.drama.md
 @@ -7,6 +7,7 @@
@@ -76,7 +76,7 @@ index 2cc87db88..18bf63b9b 100644
  
  ## 上下文管理与托管编排
 diff --git a/frontend/src/actions/generation.ts b/frontend/src/actions/generation.ts
-index 8ec43536b..67ec2182d 100644
+index 8ec4353..67ec218 100644
 --- a/frontend/src/actions/generation.ts
 +++ b/frontend/src/actions/generation.ts
 @@ -215,10 +215,11 @@ export async function enqueueCharacterVoiceSample(
@@ -93,7 +93,7 @@ index 8ec43536b..67ec2182d 100644
    notifyEnqueued(res.deduped, i18n.t("dashboard:voice_sample_task_submitted_toast", { name }));
    return { taskIds: [res.task_id], deduped: res.deduped };
 diff --git a/frontend/src/api/generation.ts b/frontend/src/api/generation.ts
-index ac2e02784..391c4fd72 100644
+index ac2e027..391c4fd 100644
 --- a/frontend/src/api/generation.ts
 +++ b/frontend/src/api/generation.ts
 @@ -293,13 +293,15 @@ export const generationApi = {
@@ -115,7 +115,7 @@ index ac2e02784..391c4fd72 100644
      );
    },
 diff --git a/frontend/src/api/system.ts b/frontend/src/api/system.ts
-index 92a58b022..225f49347 100644
+index 92a58b0..225f493 100644
 --- a/frontend/src/api/system.ts
 +++ b/frontend/src/api/system.ts
 @@ -2,6 +2,7 @@ import type {
@@ -141,7 +141,7 @@ index 92a58b022..225f49347 100644
      return apiTransport.request("/system/config", { signal: options.signal });
    },
 diff --git a/frontend/src/app-routes.ts b/frontend/src/app-routes.ts
-index f6b5b43f0..8dec6cc2a 100644
+index f6b5b43..8dec6cc 100644
 --- a/frontend/src/app-routes.ts
 +++ b/frontend/src/app-routes.ts
 @@ -10,6 +10,7 @@ export const ROUTE_APP_STUDIO = "/app/studio";
@@ -153,7 +153,7 @@ index f6b5b43f0..8dec6cc2a 100644
    "endpoints",
    "media-storage",
 diff --git a/frontend/src/components/canvas/lorebook/AssetDetailEditor.tsx b/frontend/src/components/canvas/lorebook/AssetDetailEditor.tsx
-index 238aed8c0..ed1a537b9 100644
+index 238aed8..ed1a537 100644
 --- a/frontend/src/components/canvas/lorebook/AssetDetailEditor.tsx
 +++ b/frontend/src/components/canvas/lorebook/AssetDetailEditor.tsx
 @@ -103,6 +103,9 @@ export function AssetDetailEditor({
@@ -177,7 +177,7 @@ index 238aed8c0..ed1a537b9 100644
                  busy={writingBusy}
                />
 diff --git a/frontend/src/components/canvas/lorebook/CharacterVoiceField.tsx b/frontend/src/components/canvas/lorebook/CharacterVoiceField.tsx
-index d8f6f19fd..22c0c15c0 100644
+index d8f6f19..22c0c15 100644
 --- a/frontend/src/components/canvas/lorebook/CharacterVoiceField.tsx
 +++ b/frontend/src/components/canvas/lorebook/CharacterVoiceField.tsx
 @@ -92,6 +92,7 @@ interface CharacterVoiceFieldProps {
@@ -205,7 +205,7 @@ index d8f6f19fd..22c0c15c0 100644
              />
            </div>
 diff --git a/frontend/src/components/canvas/lorebook/VoiceSampleButton.tsx b/frontend/src/components/canvas/lorebook/VoiceSampleButton.tsx
-index 17adf40e2..d269a2a4e 100644
+index 17adf40..d269a2a 100644
 --- a/frontend/src/components/canvas/lorebook/VoiceSampleButton.tsx
 +++ b/frontend/src/components/canvas/lorebook/VoiceSampleButton.tsx
 @@ -35,6 +35,7 @@ interface VoiceSampleButtonProps {
@@ -358,7 +358,7 @@ index 17adf40e2..d269a2a4e 100644
                {generating ? (
                  <Loader2 aria-hidden data-icon="inline-start" className="animate-spin" />
 diff --git a/frontend/src/components/copilot/chat/arcreel-tool-summaries.ts b/frontend/src/components/copilot/chat/arcreel-tool-summaries.ts
-index 063f3ed6c..8ddae6622 100644
+index 063f3ed..8ddae66 100644
 --- a/frontend/src/components/copilot/chat/arcreel-tool-summaries.ts
 +++ b/frontend/src/components/copilot/chat/arcreel-tool-summaries.ts
 @@ -69,6 +69,8 @@ export const ARCREEL_TOOL_SUMMARIES: Record<string, Summarize> = {
@@ -371,7 +371,7 @@ index 063f3ed6c..8ddae6622 100644
    export_jianying_draft: (i, f) => f.revision(i.revision),
    patch_project: (i, f) => f.list(Object.keys(f.record(i.entries))) || f.projectFields(i),
 diff --git a/frontend/src/components/pages/ProjectSettingsPage.tsx b/frontend/src/components/pages/ProjectSettingsPage.tsx
-index a96d0b5e0..0ef6ef877 100644
+index a96d0b5..0ef6ef8 100644
 --- a/frontend/src/components/pages/ProjectSettingsPage.tsx
 +++ b/frontend/src/components/pages/ProjectSettingsPage.tsx
 @@ -84,6 +84,7 @@ interface LoadedSettings {
@@ -400,7 +400,7 @@ index a96d0b5e0..0ef6ef877 100644
            audioBackends={loaded.options.audioBackends}
            providerNames={providerNames}
 diff --git a/frontend/src/components/pages/SystemConfigPage.tsx b/frontend/src/components/pages/SystemConfigPage.tsx
-index c3639e37d..6533484e2 100644
+index c3639e3..6533484 100644
 --- a/frontend/src/components/pages/SystemConfigPage.tsx
 +++ b/frontend/src/components/pages/SystemConfigPage.tsx
 @@ -11,6 +11,7 @@ import {
@@ -446,7 +446,7 @@ index c3639e37d..6533484e2 100644
        return <MediaModelSection />;
      case "endpoints":
 diff --git a/frontend/src/components/pages/create-project/WizardStepBasics.tsx b/frontend/src/components/pages/create-project/WizardStepBasics.tsx
-index cd4982bca..6fb8b0179 100644
+index cd4982b..6fb8b01 100644
 --- a/frontend/src/components/pages/create-project/WizardStepBasics.tsx
 +++ b/frontend/src/components/pages/create-project/WizardStepBasics.tsx
 @@ -131,9 +131,10 @@ export function WizardStepBasics({ value, onChange, titleRef }: WizardStepBasics
@@ -462,7 +462,7 @@ index cd4982bca..6fb8b0179 100644
            />
          ) : null}
 diff --git a/frontend/src/components/pages/project-settings/BasicsTab.tsx b/frontend/src/components/pages/project-settings/BasicsTab.tsx
-index d5ff51fd9..c2b9a969f 100644
+index d5ff51f..c2b9a96 100644
 --- a/frontend/src/components/pages/project-settings/BasicsTab.tsx
 +++ b/frontend/src/components/pages/project-settings/BasicsTab.tsx
 @@ -73,6 +73,7 @@ export function BasicsTab({ value, savedValue, onChange, facts }: BasicsTabProps
@@ -474,7 +474,7 @@ index d5ff51fd9..c2b9a969f 100644
              onToggle={(next) => onChange((prev) => ({ ...prev, gridStoryboard: next }))}
            />
 diff --git a/frontend/src/components/pages/project-settings/VoiceTab.tsx b/frontend/src/components/pages/project-settings/VoiceTab.tsx
-index 3b65ab1ce..25291422d 100644
+index 3b65ab1..2529142 100644
 --- a/frontend/src/components/pages/project-settings/VoiceTab.tsx
 +++ b/frontend/src/components/pages/project-settings/VoiceTab.tsx
 @@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
@@ -547,7 +547,7 @@ index 3b65ab1ce..25291422d 100644
          <NarrationDeliveryFields
            defaults={narrationDefaults}
 diff --git a/frontend/src/components/pages/project-settings/project-settings-form.ts b/frontend/src/components/pages/project-settings/project-settings-form.ts
-index 75308223e..3d473de0b 100644
+index 7530822..3d473de 100644
 --- a/frontend/src/components/pages/project-settings/project-settings-form.ts
 +++ b/frontend/src/components/pages/project-settings/project-settings-form.ts
 @@ -51,6 +51,7 @@ export interface ProjectSettingsForm {
@@ -602,7 +602,7 @@ index 75308223e..3d473de0b 100644
      narration_speed: narration.narrationSpeed,
 diff --git a/frontend/src/components/pages/settings/ChatGPTSubscriptionSection.tsx b/frontend/src/components/pages/settings/ChatGPTSubscriptionSection.tsx
 new file mode 100644
-index 000000000..7df9aec6b
+index 0000000..7df9aec
 --- /dev/null
 +++ b/frontend/src/components/pages/settings/ChatGPTSubscriptionSection.tsx
 @@ -0,0 +1,136 @@
@@ -743,7 +743,7 @@ index 000000000..7df9aec6b
 +  );
 +}
 diff --git a/frontend/src/components/pages/settings/MediaModelSection.tsx b/frontend/src/components/pages/settings/MediaModelSection.tsx
-index 654c097cf..89f2a1fe5 100644
+index 654c097..89f2a1f 100644
 --- a/frontend/src/components/pages/settings/MediaModelSection.tsx
 +++ b/frontend/src/components/pages/settings/MediaModelSection.tsx
 @@ -64,6 +64,7 @@ const MEDIA_MODEL_KEYS = [
@@ -775,7 +775,7 @@ index 654c097cf..89f2a1fe5 100644
          {audioBackends.length > 0 ? (
            <div className="flex flex-col gap-3">
 diff --git a/frontend/src/components/shared/model-config/GridStoryboardBar.tsx b/frontend/src/components/shared/model-config/GridStoryboardBar.tsx
-index 7d44032b7..190b49445 100644
+index 7d44032..190b494 100644
 --- a/frontend/src/components/shared/model-config/GridStoryboardBar.tsx
 +++ b/frontend/src/components/shared/model-config/GridStoryboardBar.tsx
 @@ -7,9 +7,10 @@ import { Switch } from "@/components/ui/switch";
@@ -803,8 +803,55 @@ index 7d44032b7..190b49445 100644
          </div>
        </div>
        <Switch
+diff --git a/frontend/src/components/shared/model-config/StylePicker.tsx b/frontend/src/components/shared/model-config/StylePicker.tsx
+index aaf7f92..76ed8a5 100644
+--- a/frontend/src/components/shared/model-config/StylePicker.tsx
++++ b/frontend/src/components/shared/model-config/StylePicker.tsx
+@@ -16,7 +16,7 @@ import {
+ export interface StylePickerValue {
+   mode: "template" | "custom";
+   templateId: string | null;
+-  activeCategory: "live" | "anim";
++  activeCategory: StyleCategory;
+   uploadedFile: File | null;
+   uploadedPreview: string | null;
+ }
+@@ -169,12 +169,14 @@ export function StylePicker({ value, onChange, dense = false }: StylePickerProps
+ 
+   return (
+     <Tabs value={activeTab} onValueChange={(tab: StyleTab) => handleTabChange(tab)}>
+-      <TabsList>
++      <TabsList className="h-auto flex-wrap">
++        <TabsTrigger value="dramaflow">{t("templates:category.dramaflow")}</TabsTrigger>
+         <TabsTrigger value="live">{t("templates:category.live")}</TabsTrigger>
+         <TabsTrigger value="anim">{t("templates:category.anim")}</TabsTrigger>
+         <TabsTrigger value="custom">{t("templates:category.custom")}</TabsTrigger>
+       </TabsList>
+ 
++      <TabsContent value="dramaflow" className="mt-2">{templateGrid("dramaflow")}</TabsContent>
+       <TabsContent value="live" className="mt-2">{templateGrid("live")}</TabsContent>
+       <TabsContent value="anim" className="mt-2">{templateGrid("anim")}</TabsContent>
+       <TabsContent value="custom" className="mt-2">
+diff --git a/frontend/src/data/style-templates.ts b/frontend/src/data/style-templates.ts
+index b0eea40..66722e8 100644
+--- a/frontend/src/data/style-templates.ts
++++ b/frontend/src/data/style-templates.ts
+@@ -1,4 +1,4 @@
+-export type StyleCategory = "live" | "anim";
++export type StyleCategory = "dramaflow" | "live" | "anim";
+ 
+ export interface StyleTemplate {
+   id: string;
+@@ -7,6 +7,7 @@ export interface StyleTemplate {
+ }
+ 
+ export const STYLE_TEMPLATES: StyleTemplate[] = [
++  { id: "dramaflow_cn_cg",        category: "dramaflow", thumbnail: "/style-thumbnails/cards/dramaflow_cn_cg.webp" },
+   { id: "live_cinematic_ancient", category: "live", thumbnail: "/style-thumbnails/cards/live_cinematic_ancient.webp" },
+   { id: "live_zhang_yimou",       category: "live", thumbnail: "/style-thumbnails/cards/live_zhang_yimou.webp" },
+   { id: "live_ancient_xianxia",   category: "live", thumbnail: "/style-thumbnails/cards/live_ancient_xianxia.webp" },
 diff --git a/frontend/src/i18n/en/dashboard.ts b/frontend/src/i18n/en/dashboard.ts
-index 6b24d37d7..f81a61be5 100644
+index 6b24d37..f81a61b 100644
 --- a/frontend/src/i18n/en/dashboard.ts
 +++ b/frontend/src/i18n/en/dashboard.ts
 @@ -4548,4 +4548,30 @@ export default {
@@ -838,8 +885,33 @@ index 6b24d37d7..f81a61be5 100644
 +  'tool_name_browse_shared_bgm': 'Browse shared BGM library',
 +  'tool_name_register_shared_bgm': 'Register shared BGM to project',
  };
+diff --git a/frontend/src/i18n/en/templates.ts b/frontend/src/i18n/en/templates.ts
+index 8c55a4f..f5ee6c6 100644
+--- a/frontend/src/i18n/en/templates.ts
++++ b/frontend/src/i18n/en/templates.ts
+@@ -1,10 +1,12 @@
+ export default {
+   category: {
+     custom: "Custom",
++    dramaflow: "DramaFlow Curated",
+     live: "Live Action",
+     anim: "Animation",
+   },
+   name: {
++    dramaflow_cn_cg: "Chinese CG",
+     live_cinematic_ancient: "Cinematic Historical",
+     live_zhang_yimou: "Zhang Yimou",
+     live_ancient_xianxia: "Ancient Xianxia",
+@@ -43,6 +45,7 @@ export default {
+     anim_90s_retro: "90s Retro Anime",
+   },
+   tagline: {
++    dramaflow_cn_cg: "Detailed 3D · PBR Cinema",
+     live_cinematic_ancient: "Pro lighting · TV quality",
+     live_zhang_yimou: "Bold colors · Ritual",
+     live_ancient_xianxia: "Linjiangxian · Soft filter",
 diff --git a/frontend/src/i18n/ru/dashboard.ts b/frontend/src/i18n/ru/dashboard.ts
-index 109f1db7c..2e2f0742c 100644
+index 109f1db..2e2f074 100644
 --- a/frontend/src/i18n/ru/dashboard.ts
 +++ b/frontend/src/i18n/ru/dashboard.ts
 @@ -4671,4 +4671,30 @@ export default {
@@ -873,8 +945,33 @@ index 109f1db7c..2e2f0742c 100644
 +  'tool_name_browse_shared_bgm': 'Обзор общей библиотеки BGM',
 +  'tool_name_register_shared_bgm': 'Зарегистрировать общий BGM в проекте',
  } satisfies Record<keyof typeof enDashboard, string> & Record<string, string>;
+diff --git a/frontend/src/i18n/ru/templates.ts b/frontend/src/i18n/ru/templates.ts
+index 0c22189..6a21745 100644
+--- a/frontend/src/i18n/ru/templates.ts
++++ b/frontend/src/i18n/ru/templates.ts
+@@ -4,10 +4,12 @@ import type { DeepStringify } from '../types';
+ export default {
+   category: {
+     custom: "Свой стиль",
++    dramaflow: "Выбор DramaFlow",
+     live: "Игровое кино",
+     anim: "Анимация",
+   },
+   name: {
++    dramaflow_cn_cg: "Китайский CG",
+     live_cinematic_ancient: "Историческое кино",
+     live_zhang_yimou: "Чжан Имоу",
+     live_ancient_xianxia: "Древнее сянься",
+@@ -46,6 +48,7 @@ export default {
+     anim_90s_retro: "Ретро-аниме 90-х",
+   },
+   tagline: {
++    dramaflow_cn_cg: "Детальный 3D · PBR-кино",
+     live_cinematic_ancient: "Профессиональный свет · качество ТВ",
+     live_zhang_yimou: "Насыщенные цвета · ритуальность",
+     live_ancient_xianxia: "Линьцзянсянь · мягкий фильтр",
 diff --git a/frontend/src/i18n/vi/dashboard.ts b/frontend/src/i18n/vi/dashboard.ts
-index 1f07e2071..345725da2 100644
+index 1f07e20..345725d 100644
 --- a/frontend/src/i18n/vi/dashboard.ts
 +++ b/frontend/src/i18n/vi/dashboard.ts
 @@ -4552,4 +4552,30 @@ export default {
@@ -908,8 +1005,33 @@ index 1f07e2071..345725da2 100644
 +  'tool_name_browse_shared_bgm': 'Duyệt thư viện BGM dùng chung',
 +  'tool_name_register_shared_bgm': 'Đăng ký BGM dùng chung vào dự án',
  } satisfies Record<keyof typeof enDashboard, string>;
+diff --git a/frontend/src/i18n/vi/templates.ts b/frontend/src/i18n/vi/templates.ts
+index b70bef9..169cabf 100644
+--- a/frontend/src/i18n/vi/templates.ts
++++ b/frontend/src/i18n/vi/templates.ts
+@@ -4,10 +4,12 @@ import type { DeepStringify } from "@/i18n/types";
+ export default {
+   category: {
+     custom: "Tùy chỉnh",
++    dramaflow: "DramaFlow Tuyển chọn",
+     live: "Người đóng",
+     anim: "Hoạt hình",
+   },
+   name: {
++    dramaflow_cn_cg: "CG Trung Quốc",
+     live_cinematic_ancient: "Cổ trang điện ảnh",
+     live_zhang_yimou: "Trương Nghệ Mưu",
+     live_ancient_xianxia: "Cổ trang Tiên hiệp",
+@@ -46,6 +48,7 @@ export default {
+     anim_90s_retro: "Anime hoài cổ thập niên 90",
+   },
+   tagline: {
++    dramaflow_cn_cg: "3D tinh xảo · Chất điện ảnh PBR",
+     live_cinematic_ancient: "Ánh sáng chuyên nghiệp · Chất lượng truyền hình",
+     live_zhang_yimou: "Màu sắc đậm · Nghi lễ",
+     live_ancient_xianxia: "Lâm Giang Tiên · Filter dịu",
 diff --git a/frontend/src/i18n/zh/dashboard.ts b/frontend/src/i18n/zh/dashboard.ts
-index dbd1713f7..917b7e279 100644
+index dbd1713..917b7e2 100644
 --- a/frontend/src/i18n/zh/dashboard.ts
 +++ b/frontend/src/i18n/zh/dashboard.ts
 @@ -4548,4 +4548,30 @@ export default {
@@ -943,8 +1065,33 @@ index dbd1713f7..917b7e279 100644
 +  'tool_name_browse_shared_bgm': '浏览共享 BGM 库',
 +  'tool_name_register_shared_bgm': '登记共享 BGM 到项目',
  } satisfies Record<keyof typeof enDashboard, string>;
+diff --git a/frontend/src/i18n/zh/templates.ts b/frontend/src/i18n/zh/templates.ts
+index 06f3108..6a11b1c 100644
+--- a/frontend/src/i18n/zh/templates.ts
++++ b/frontend/src/i18n/zh/templates.ts
+@@ -4,10 +4,12 @@ import type { DeepStringify } from "@/i18n/types";
+ export default {
+   category: {
+     custom: "自定义",
++    dramaflow: "DramaFlow 特挑",
+     live: "AI 真人剧",
+     anim: "AI 漫剧",
+   },
+   name: {
++    dramaflow_cn_cg: "国产CG",
+     live_cinematic_ancient: "精品古装",
+     live_zhang_yimou: "张艺谋风格",
+     live_ancient_xianxia: "古装仙侠",
+@@ -46,6 +48,7 @@ export default {
+     anim_90s_retro: "90 年代日漫",
+   },
+   tagline: {
++    dramaflow_cn_cg: "精细建模 · PBR 影视质感",
+     live_cinematic_ancient: "专业打光 · 电视剧质感",
+     live_zhang_yimou: "极致用色 · 仪式感",
+     live_ancient_xianxia: "临江仙 · 美白滤镜",
 diff --git a/frontend/src/types/generation/presentation.ts b/frontend/src/types/generation/presentation.ts
-index 9ae65cb17..4abed5e6e 100644
+index 9ae65cb..4abed5e 100644
 --- a/frontend/src/types/generation/presentation.ts
 +++ b/frontend/src/types/generation/presentation.ts
 @@ -59,7 +59,7 @@ export interface PresentationReadModel {
@@ -957,7 +1104,7 @@ index 9ae65cb17..4abed5e6e 100644
    subtitles_webvtt: string;
  }
 diff --git a/frontend/src/types/project.ts b/frontend/src/types/project.ts
-index 66e0f09ca..15ce24bbe 100644
+index 66e0f09..15ce24b 100644
 --- a/frontend/src/types/project.ts
 +++ b/frontend/src/types/project.ts
 @@ -195,6 +195,7 @@ export interface ProjectData {
@@ -969,7 +1116,7 @@ index 66e0f09ca..15ce24bbe 100644
    narration_speed?: number | null;
    source_language?: string | null;
 diff --git a/frontend/src/types/providers/provider.ts b/frontend/src/types/providers/provider.ts
-index 001154426..08511ee00 100644
+index 0011544..08511ee 100644
 --- a/frontend/src/types/providers/provider.ts
 +++ b/frontend/src/types/providers/provider.ts
 @@ -22,6 +22,14 @@ export interface SitePreset {
@@ -988,7 +1135,7 @@ index 001154426..08511ee00 100644
    display_name: string;
    media_type: string;
 diff --git a/frontend/src/types/system/system.ts b/frontend/src/types/system/system.ts
-index 19d918b01..2362cd193 100644
+index 19d918b..2362cd1 100644
 --- a/frontend/src/types/system/system.ts
 +++ b/frontend/src/types/system/system.ts
 @@ -33,6 +33,7 @@ export interface SystemConfigSettings {
@@ -1015,3 +1162,108 @@ index 19d918b01..2362cd193 100644
    narration_voice?: string;
    narration_speed?: number | null;
    text_backend_simple?: string;
+diff --git a/lib/i18n/en/templates.py b/lib/i18n/en/templates.py
+index b29c160..4cc250d 100644
+--- a/lib/i18n/en/templates.py
++++ b/lib/i18n/en/templates.py
+@@ -2,8 +2,10 @@
+ 
+ MESSAGES: dict[str, str] = {
+     "template_category_custom": "Custom",
++    "template_category_dramaflow": "DramaFlow Curated",
+     "template_category_live": "Live Action",
+     "template_category_anim": "Animation",
++    "template_name_dramaflow_cn_cg": "Chinese CG",
+     "template_name_live_cinematic_ancient": "Cinematic Historical",
+     "template_name_live_zhang_yimou": "Zhang Yimou",
+     "template_name_live_ancient_xianxia": "Ancient Xianxia",
+@@ -40,6 +42,7 @@ MESSAGES: dict[str, str] = {
+     "template_name_anim_bloodborne": "Bloodborne",
+     "template_name_anim_itojunji": "Junji Ito",
+     "template_name_anim_90s_retro": "90s Retro Anime",
++    "template_tagline_dramaflow_cn_cg": "Detailed 3D · PBR Cinema",
+     "template_tagline_live_cinematic_ancient": "Pro lighting · TV quality",
+     "template_tagline_live_zhang_yimou": "Bold colors · Ritual",
+     "template_tagline_live_ancient_xianxia": "Linjiangxian · Soft filter",
+diff --git a/lib/i18n/ru/templates.py b/lib/i18n/ru/templates.py
+index 68301b3..f564bd9 100644
+--- a/lib/i18n/ru/templates.py
++++ b/lib/i18n/ru/templates.py
+@@ -2,8 +2,10 @@
+ 
+ MESSAGES: dict[str, str] = {
+     "template_category_custom": "Свой",
++    "template_category_dramaflow": "Выбор DramaFlow",
+     "template_category_live": "Игровое кино",
+     "template_category_anim": "Анимация",
++    "template_name_dramaflow_cn_cg": "Китайский CG",
+     "template_name_live_cinematic_ancient": "Историческая драма",
+     "template_name_live_zhang_yimou": "Чжан Имоу",
+     "template_name_live_ancient_xianxia": "Древнее сянься",
+@@ -40,6 +42,7 @@ MESSAGES: dict[str, str] = {
+     "template_name_anim_bloodborne": "Bloodborne",
+     "template_name_anim_itojunji": "Дзюндзи Ито",
+     "template_name_anim_90s_retro": "Ретро-аниме 90-х",
++    "template_tagline_dramaflow_cn_cg": "Детальный 3D · PBR-кино",
+     "template_tagline_live_cinematic_ancient": "Профессиональный свет · Качество ТВ",
+     "template_tagline_live_zhang_yimou": "Смелые цвета · Ритуальность",
+     "template_tagline_live_ancient_xianxia": "Линьцзянсянь · Мягкий фильтр",
+diff --git a/lib/i18n/vi/templates.py b/lib/i18n/vi/templates.py
+index c25ad54..e03ffcf 100644
+--- a/lib/i18n/vi/templates.py
++++ b/lib/i18n/vi/templates.py
+@@ -2,8 +2,10 @@
+ 
+ MESSAGES: dict[str, str] = {
+     "template_category_custom": "Tùy chỉnh",
++    "template_category_dramaflow": "DramaFlow Tuyển chọn",
+     "template_category_live": "Người đóng",
+     "template_category_anim": "Hoạt hình",
++    "template_name_dramaflow_cn_cg": "CG Trung Quốc",
+     "template_name_live_cinematic_ancient": "Cổ trang điện ảnh",
+     "template_name_live_zhang_yimou": "Trương Nghệ Mưu",
+     "template_name_live_ancient_xianxia": "Cổ trang Tiên hiệp",
+@@ -40,6 +42,7 @@ MESSAGES: dict[str, str] = {
+     "template_name_anim_bloodborne": "Bloodborne",
+     "template_name_anim_itojunji": "Junji Ito",
+     "template_name_anim_90s_retro": "Anime hoài cổ thập niên 90",
++    "template_tagline_dramaflow_cn_cg": "3D tinh xảo · Chất điện ảnh PBR",
+     "template_tagline_live_cinematic_ancient": "Ánh sáng chuyên nghiệp · Chất lượng truyền hình",
+     "template_tagline_live_zhang_yimou": "Màu sắc đậm · Nghi lễ",
+     "template_tagline_live_ancient_xianxia": "Lâm Giang Tiên · Filter dịu",
+diff --git a/lib/i18n/zh/templates.py b/lib/i18n/zh/templates.py
+index d4e2f25..9310d1c 100644
+--- a/lib/i18n/zh/templates.py
++++ b/lib/i18n/zh/templates.py
+@@ -2,8 +2,10 @@
+ 
+ MESSAGES: dict[str, str] = {
+     "template_category_custom": "自定义",
++    "template_category_dramaflow": "DramaFlow 特挑",
+     "template_category_live": "AI 真人剧",
+     "template_category_anim": "AI 漫剧",
++    "template_name_dramaflow_cn_cg": "国产CG",
+     "template_name_live_cinematic_ancient": "精品古装",
+     "template_name_live_zhang_yimou": "张艺谋风格",
+     "template_name_live_ancient_xianxia": "古装仙侠",
+@@ -40,6 +42,7 @@ MESSAGES: dict[str, str] = {
+     "template_name_anim_bloodborne": "血源克苏鲁",
+     "template_name_anim_itojunji": "伊藤润二",
+     "template_name_anim_90s_retro": "90 年代日漫",
++    "template_tagline_dramaflow_cn_cg": "精细建模 · PBR 影视质感",
+     "template_tagline_live_cinematic_ancient": "专业打光 · 电视剧质感",
+     "template_tagline_live_zhang_yimou": "极致用色 · 仪式感",
+     "template_tagline_live_ancient_xianxia": "临江仙 · 美白滤镜",
+diff --git a/lib/prompts/style_templates.py b/lib/prompts/style_templates.py
+index 34523d6..55a66da 100644
+--- a/lib/prompts/style_templates.py
++++ b/lib/prompts/style_templates.py
+@@ -8,7 +8,7 @@ category ∈ {live, anim}。定义顺序即 UI 展示顺序，由模版文件名
+ from lib.prompts.prompt_templates.builtin import builtin_templates
+ 
+ _TEMPLATE_PREFIX = "style/"
+-_CATEGORIES = ("live", "anim")
++_CATEGORIES = ("dramaflow", "live", "anim")
+ 
+ 
+ def list_template_ids() -> list[str]:

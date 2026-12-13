@@ -18,6 +18,7 @@ UPSTREAM_LOCK = ROOT / "upstream.lock"
 PATCHES_DIR = ROOT / "patches"
 SKILLS_DIR = ROOT / "skills"
 PROMPTS_DIR = ROOT / "prompts" / "templates"
+STYLE_THUMBNAILS_DIR = ROOT / "presets" / "style-thumbnails"
 DEPLOY_UV_LOCK = ROOT / "deploy" / "arcreel" / "uv.lock"
 DEFAULT_CACHE_REPO = ROOT / "tmp" / "upstream-cache.git"
 DEFAULT_BUILD_DIR = ROOT / "tmp" / "assembled-arcreel"
@@ -188,6 +189,12 @@ def _assemble_prompts(target_dir: Path) -> list[str]:
             # Standalone template for dramaflow.director, not an upstream override.
             continue
         dest = templates_root / rel
+        if rel.parts[0] == "style":
+            # Additive DramaFlow curated style templates under style/.
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+            applied.append(rel.as_posix())
+            continue
         if not dest.is_file():
             raise RuntimeError(f"Prompt override target missing in upstream (contract changed?): {rel}")
         up_fm = _parse_frontmatter(dest)
@@ -197,6 +204,23 @@ def _assemble_prompts(target_dir: Path) -> list[str]:
         shutil.copy2(src, dest)
         applied.append(rel.as_posix())
     return applied
+
+
+def _assemble_style_thumbnails(target_dir: Path) -> list[str]:
+    if not STYLE_THUMBNAILS_DIR.is_dir():
+        return []
+    dest_root = target_dir / "frontend" / "public" / "style-thumbnails"
+    dest_root.mkdir(parents=True, exist_ok=True)
+    copied: list[str] = []
+    for src in sorted(STYLE_THUMBNAILS_DIR.rglob("*")):
+        if not src.is_file():
+            continue
+        rel = src.relative_to(STYLE_THUMBNAILS_DIR)
+        dest = dest_root / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+        copied.append(rel.as_posix())
+    return copied
 
 
 def _apply_patches(target_dir: Path, *, check_only: bool = False) -> list[str]:
@@ -246,6 +270,7 @@ def prepare(
     _assemble_dramaflow_package(output_dir)
     skills = _assemble_skills(output_dir)
     prompts = _assemble_prompts(output_dir)
+    _assemble_style_thumbnails(output_dir)
     patches = _apply_patches(output_dir, check_only=False)
 
     if refresh_uv_lock:

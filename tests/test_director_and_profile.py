@@ -186,3 +186,19 @@ def test_hermes_tool_contracts_aligned_with_upstream_pending_items():
     assert "get_pending_items" in hermes_cfg
     assert "get_workflow_plan" not in hermes_cfg
     assert json.loads((Path(__file__).resolve().parents[1] / "upstream.lock").read_text(encoding="utf-8"))["commit"]
+
+
+def test_dramaflow_curated_style_group_and_cn_cg_template():
+    from lib.prompts.style_templates import is_known_template, list_templates_by_category, resolve_template_prompt
+
+    assert is_known_template("dramaflow_cn_cg")
+    grouped = list_templates_by_category()
+    assert "dramaflow" in grouped
+    assert [item["id"] for item in grouped["dramaflow"]] == ["dramaflow_cn_cg"]
+    prompt = resolve_template_prompt("dramaflow_cn_cg")
+    assert "Chinese 3D CG" in prompt
+    arcreel_root = Path(
+        __import__("os").environ.get("ARCREEL_ROOT")
+        or Path(__file__).resolve().parents[1] / "tmp" / "assembled-arcreel"
+    )
+    assert (arcreel_root / "frontend" / "public" / "style-thumbnails" / "cards" / "dramaflow_cn_cg.webp").is_file()

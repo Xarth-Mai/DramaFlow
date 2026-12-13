@@ -35,4 +35,4 @@ Image 2.5 的 8 张上限依据本账号出图记录：Sunburst 的 9 张请求 
 
 ## 实音字幕
 
-`ARCREEL_SUBTITLE_ALIGNER` 可指定线上容器内的字幕对齐可执行程序。程序接收项目目录与实际选定的媒体绝对路径，原子写入 `subtitles/timing/<媒体 SHA-256>.json`。复用 `align-subtitles.py` 时安装 Faster Whisper，并通过 `ARCREEL_SUBTITLE_MODEL` 指向已校验的本地模型目录。进程运行账号需要读所选媒体和写入对应项目的字幕目录的权限。已有对齐证据直接复用。正式时间线仅用实音字幕；及时补齐合适语言的模型与对齐环境后再把带字幕的成片交给验收
+ArcReel 内置 FunASR `fa-zh`（38M、FP32 CPU）本地强制对齐，以正式剧本为唯一字幕文本来源、实际单元音频为时间戳依据，不再依赖外部 Faster Whisper 子进程。默认使用 2 个推理线程、单任务推理并发，权重按需加载并在进程内复用，持久化存放在 `ARCREEL_SUBTITLE_MODEL_DIR`（缺省为 `$ARCREEL_DATA_DIR/models/funasr`，容器更新不重复下载）。可用 `ARCREEL_SUBTITLE_THREADS` 调整线程数，或设 `ARCREEL_SUBTITLE_ALIGNMENT=off` 关闭自动对齐。对齐结果按媒体内容指纹、发声文本指纹与模型版本缓存于 `subtitles/timing/`，重复导出、改样式或调 BGM 不再重复推理；对齐失败时自动回退原生估算字幕并标记待检查，可通过 `/api/v1/projects/{project_name}/presentations/{resource_type}/{resource_id}/realign` 局部重跑

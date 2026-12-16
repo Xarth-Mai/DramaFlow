@@ -1,128 +1,8 @@
-diff --git a/frontend/src/components/canvas/edit/EditTimelineDetails.tsx b/frontend/src/components/canvas/edit/EditTimelineDetails.tsx
-index 68fe078..5080191 100644
---- a/frontend/src/components/canvas/edit/EditTimelineDetails.tsx
-+++ b/frontend/src/components/canvas/edit/EditTimelineDetails.tsx
-@@ -20,6 +20,9 @@ const ISSUE_DOT: Record<EditTimelineIssueCode, string> = {
-   narration_source_collision: "bg-warn",
-   subtitle_missing_glyphs: "bg-warn",
-   bgm_missing: "bg-destructive",
-+  overlay_clip_missing: "bg-warn",
-+  overlay_out_of_clip: "bg-warn",
-+  overlay_missing_glyphs: "bg-warn",
- };
- 
- function ClipTransitionValue({ transition }: { transition: EditClip["transition_to_next"] }) {
-diff --git a/frontend/src/components/canvas/edit/EditTimelinePlayer.tsx b/frontend/src/components/canvas/edit/EditTimelinePlayer.tsx
-index 7152a92..9c4cfd0 100644
---- a/frontend/src/components/canvas/edit/EditTimelinePlayer.tsx
-+++ b/frontend/src/components/canvas/edit/EditTimelinePlayer.tsx
-@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
- 
- import { Button } from "@/components/ui/button";
- import { Toggle } from "@/components/ui/toggle";
--import type { EditClip } from "@/types/edit-timeline";
-+import type { EditClip, EditOverlayClip } from "@/types/edit-timeline";
- import type { PreviewAspect } from "@/utils/preview-aspect";
- 
- import { transitionOpacity, type PlaybackPlan } from "./playback-schedule";
-@@ -22,6 +22,7 @@ interface EditTimelinePlayerProps {
-   positions: ReadonlyMap<string, number>;
-   trimIgnored: boolean;
-   subtitles: readonly PlacedSubtitle[];
-+  overlays?: readonly EditOverlayClip[];
-   showSubtitles: boolean;
-   onToggleSubtitles: () => void;
- }
-@@ -34,6 +35,7 @@ export function EditTimelinePlayer({
-   positions,
-   trimIgnored,
-   subtitles,
-+  overlays = [],
-   showSubtitles,
-   onToggleSubtitles,
- }: EditTimelinePlayerProps) {
-@@ -43,6 +45,9 @@ export function EditTimelinePlayer({
-   const opacity = segment ? transitionOpacity(segment, playback.t) : 1;
-   const hasTransitions = plan.segments.some((item) => item.fadeOut > 0);
-   const subtitle = showSubtitles ? subtitleAt(subtitles, playback.t) : null;
-+  const activeOverlays = overlays.filter(
-+    (ov) => ov.status === "visible" && ov.start !== null && ov.end !== null && playback.t >= ov.start && playback.t < ov.end,
-+  );
-   const layout = subtitleLayout(aspect);
-   const portrait = aspect === "9:16";
- 
-@@ -82,6 +87,21 @@ export function EditTimelinePlayer({
-               {t("edit_view_stage_video_missing")}
-             </div>
-           )}
-+          {activeOverlays.map((ov) => (
-+            <div
-+              key={ov.id}
-+              data-testid={`edit-player-overlay-${ov.id}`}
-+              className={cn(
-+                "pointer-events-none absolute bottom-[22%] max-w-[78%] rounded-sm bg-black/55 px-2.5 py-1.5 backdrop-blur-[2px]",
-+                ov.position === "lower_right" ? "right-[6%] text-right" : "left-[6%] text-left",
-+              )}
-+            >
-+              <div className="text-[4.2cqmin] font-bold leading-tight text-white drop-shadow">{ov.title}</div>
-+              {ov.subtitle && (
-+                <div className="mt-0.5 text-[2.7cqmin] leading-snug text-amber-100/95 drop-shadow">{ov.subtitle}</div>
-+              )}
-+            </div>
-+          ))}
-           {subtitle && (
-             <p
-               data-testid="edit-player-subtitle"
-diff --git a/frontend/src/components/canvas/edit/EditTimelineTracks.tsx b/frontend/src/components/canvas/edit/EditTimelineTracks.tsx
-index 45e69e7..b06f2bd 100644
---- a/frontend/src/components/canvas/edit/EditTimelineTracks.tsx
-+++ b/frontend/src/components/canvas/edit/EditTimelineTracks.tsx
-@@ -100,6 +100,28 @@ export function EditTimelineTracks({
-             <TrackRow label={translate("edit_view_track_subtitles")} height="h-8 edit-short:h-6">
-               <SubtitleBlocks subtitles={subtitles} duration={duration} />
-             </TrackRow>
-+            {(readout.overlays?.length ?? 0) > 0 && (
-+              <TrackRow label="Intro" height="h-7 edit-short:h-6">
-+                {readout.overlays?.map((ov) =>
-+                  ov.status === "visible" && ov.start !== null && ov.end !== null ? (
-+                    <span
-+                      key={ov.id}
-+                      title={`${ov.title}${ov.subtitle ? ` · ${ov.subtitle}` : ""}`}
-+                      data-testid={`edit-overlay-${ov.id}`}
-+                      className="absolute inset-y-1 left-(--at) flex w-[calc(var(--span)-2px)] items-center overflow-hidden rounded-sm border border-amber-400/50 bg-amber-500/25 px-1.5 text-xs text-foreground whitespace-nowrap"
-+                      style={
-+                        {
-+                          "--at": percentOf(ov.start, duration),
-+                          "--span": percentOf(Math.max(ov.end - ov.start, 0.2), duration),
-+                        } as CSSProperties
-+                      }
-+                    >
-+                      <span className="truncate">{ov.title}</span>
-+                    </span>
-+                  ) : null,
-+                )}
-+              </TrackRow>
-+            )}
-             <TrackRow
-               label={translate("edit_view_track_bgm")}
-               height="h-8 edit-short:h-6"
-diff --git a/frontend/src/components/canvas/edit/EditTimelineView.tsx b/frontend/src/components/canvas/edit/EditTimelineView.tsx
-index b374824..aaeb291 100644
---- a/frontend/src/components/canvas/edit/EditTimelineView.tsx
-+++ b/frontend/src/components/canvas/edit/EditTimelineView.tsx
-@@ -397,6 +397,7 @@ function TimelinePreview({
-           positions={positions}
-           trimIgnored={currentClip ? trimIgnored.has(currentClip.id) : false}
-           subtitles={subtitles}
-+          overlays={readout.overlays ?? []}
-           showSubtitles={showSubtitles}
-           onToggleSubtitles={() => setShowSubtitles((shown) => !shown)}
-         />
 diff --git a/frontend/src/types/edit-timeline.ts b/frontend/src/types/edit-timeline.ts
-index 8db8add..f96a2d9 100644
+index 383cd57..757a9a9 100644
 --- a/frontend/src/types/edit-timeline.ts
 +++ b/frontend/src/types/edit-timeline.ts
-@@ -71,6 +71,21 @@ export interface EditBgmClip {
+@@ -80,6 +80,21 @@ export interface EditBgmClip {
    fade_out: number;
  }
  
@@ -142,9 +22,9 @@ index 8db8add..f96a2d9 100644
 +}
 +
  export type EditTimelineIssueCode =
-   | "trim_ignored"
-   | "unit_deleted"
-@@ -81,7 +96,10 @@ export type EditTimelineIssueCode =
+   | "video_short"
+   | "range_unknown"
+@@ -92,7 +107,10 @@ export type EditTimelineIssueCode =
    | "narration_overrun"
    | "narration_source_collision"
    | "subtitle_missing_glyphs"
@@ -156,19 +36,19 @@ index 8db8add..f96a2d9 100644
  
  export interface EditTimelineIssue {
    code: EditTimelineIssueCode;
-@@ -99,6 +117,7 @@ export interface EditTimelineReadout {
-   duration: number;
-   clips: EditClip[];
+@@ -122,6 +140,7 @@ export interface EditTimelineReadout {
    bgm: EditBgmClip[];
+   /** 服务端总会返回；旧替身省略时按无改字处理。 */
+   subtitle_overrides?: EditSubtitleOverride[];
 +  overlays?: EditOverlayClip[];
    issues: EditTimelineIssue[];
  }
  
 diff --git a/lib/artifacts/manifest_types.py b/lib/artifacts/manifest_types.py
-index 60429b6..539f9ec 100644
+index 038a817..cf425a1 100644
 --- a/lib/artifacts/manifest_types.py
 +++ b/lib/artifacts/manifest_types.py
-@@ -59,7 +59,7 @@ PROJECT_LEVEL_ARTIFACT_KINDS = frozenset({ArtifactKind.ASSET_SHEET, ArtifactKind
+@@ -71,7 +71,7 @@ PROJECT_LEVEL_ARTIFACT_KINDS = frozenset({ArtifactKind.ASSET_SHEET, ArtifactKind
  NARRATION_VERSIONS = frozenset({"without_narration", "with_narration"})
  """成片与剪映草稿的旁白版本：带旁白只对 TTS 项目开放。"""
  
@@ -178,10 +58,10 @@ index 60429b6..539f9ec 100644
  
  _EDIT_TIMELINE_ID_RE = re.compile(r"^tl-[0-9a-f]{8}$")
 diff --git a/lib/edit_timeline/model.py b/lib/edit_timeline/model.py
-index 639cf5d..516bf24 100644
+index 3cbf12a..93d6671 100644
 --- a/lib/edit_timeline/model.py
 +++ b/lib/edit_timeline/model.py
-@@ -30,8 +30,9 @@ TIMELINE_NAME_MAX_LENGTH = 40
+@@ -32,8 +32,9 @@ TIMELINE_NAME_MAX_LENGTH = 40
  TIMELINE_ID_PATTERN = r"^tl-[0-9a-f]{8}$"
  CLIP_ID_PATTERN = r"^c[1-9][0-9]*$"
  BGM_CLIP_ID_PATTERN = r"^b[1-9][0-9]*$"
@@ -193,8 +73,8 @@ index 639cf5d..516bf24 100644
  
  _TIMELINE_ID_RE = re.compile(TIMELINE_ID_PATTERN)
  
-@@ -143,11 +144,26 @@ class BgmClip(_Frozen):
-         return self
+@@ -180,11 +181,26 @@ class ClipSlot:
+         return self.clip.duration_us
  
  
 +class OverlayClip(_Frozen):
@@ -216,67 +96,96 @@ index 639cf5d..516bf24 100644
  
      clips: tuple[EditClip, ...] = ()
      bgm: tuple[BgmClip, ...] = ()
-+    overlays: tuple[OverlayClip, ...] = ()
- 
-     @model_validator(mode="after")
-     def _unique_ids(self) -> EditTimelineContent:
-@@ -157,6 +173,9 @@ class EditTimelineContent(_Frozen):
-         bgm_ids = [clip.id for clip in self.bgm]
-         if len(set(bgm_ids)) != len(bgm_ids):
-             raise ValueError("bgm clip ids must be unique")
++    overlays: tuple[OverlayClip, ...] = Field(default=(), exclude_if=lambda value: not value)
+     subtitle_overrides: tuple[SubtitleOverride, ...] = Field(default=(), exclude_if=lambda value: not value)
+     """没有改字时不写出，未改字的修订与旧版逐字节一致。"""
+
+@@ -206,6 +222,9 @@ class EditTimelineContent(_Frozen):
+         keys = [(item.clip, item.index) for item in self.subtitle_overrides]
+         if len(set(keys)) != len(keys):
+             raise ValueError("subtitle overrides must be unique per clip and sentence index")
 +        overlay_ids = [overlay.id for overlay in self.overlays]
 +        if len(set(overlay_ids)) != len(overlay_ids):
 +            raise ValueError("overlay clip ids must be unique")
          return self
  
-     @model_validator(mode="after")
-@@ -200,6 +219,7 @@ class EditTimelineDocument(_Frozen):
+     def subtitle_index(self) -> dict[tuple[str, int, str], str]:
+@@ -253,6 +272,7 @@ class EditTimelineDocument(_Frozen):
      created_at: str
      next_clip_number: int = Field(ge=1, strict=True)
      next_bgm_number: int = Field(default=1, ge=1, strict=True)
 +    next_overlay_number: int = Field(default=1, ge=1, strict=True)
-     revisions: tuple[TimelineRevision, ...] = Field(min_length=1)
+     latest: TimelineRevision
  
      @model_validator(mode="after")
-@@ -212,6 +232,8 @@ class EditTimelineDocument(_Frozen):
-                 raise ValueError("clip ids must be allocated below next_clip_number")
-             if any(clip_number(clip.id) >= self.next_bgm_number for clip in revision.content.bgm):
-                 raise ValueError("bgm clip ids must be allocated below next_bgm_number")
-+            if any(clip_number(overlay.id) >= self.next_overlay_number for overlay in revision.content.overlays):
-+                raise ValueError("overlay clip ids must be allocated below next_overlay_number")
+@@ -261,6 +281,8 @@ class EditTimelineDocument(_Frozen):
+             raise ValueError("clip ids must be allocated below next_clip_number")
+         if any(clip_number(clip.id) >= self.next_bgm_number for clip in self.latest.content.bgm):
+             raise ValueError("bgm clip ids must be allocated below next_bgm_number")
++        if any(clip_number(item.id) >= self.next_overlay_number for item in self.latest.content.overlays):
++            raise ValueError("overlay clip ids must be allocated below next_overlay_number")
          return self
  
-     @property
-@@ -233,6 +255,7 @@ __all__ = [
-     "DEFAULT_SOURCE_VOLUME",
+
+@@ -274,6 +296,7 @@ __all__ = [
      "EDIT_TIMELINE_DOCUMENT_SCHEMA",
      "MICROSECONDS_PER_SECOND",
+     "SUBTITLE_TEXT_MAX_LENGTH",
 +    "OVERLAY_CLIP_ID_PATTERN",
      "TIMELINE_ID_PATTERN",
      "TIMELINE_NAME_MAX_LENGTH",
      "VOICEOVER_SOURCE_VOLUME",
-@@ -242,6 +265,7 @@ __all__ = [
+@@ -284,6 +307,7 @@ __all__ = [
      "EditClip",
      "EditTimelineContent",
      "EditTimelineDocument",
 +    "OverlayClip",
      "RevisionAuthor",
+     "SubtitleOverride",
      "TimelineName",
-     "TimelineRevision",
 diff --git a/lib/edit_timeline/operations.py b/lib/edit_timeline/operations.py
-index ce5bca7..a26593a 100644
+index 21d8347..b9e4307 100644
 --- a/lib/edit_timeline/operations.py
 +++ b/lib/edit_timeline/operations.py
-@@ -29,6 +29,7 @@ from lib.edit_timeline.model import (
+@@ -34,6 +34,7 @@ from lib.edit_timeline.model import (
      ClipTrim,
      EditClip,
      EditTimelineContent,
 +    OverlayClip,
+     SubtitleOverride,
      Transition,
      TransitionType,
-     clip_number,
-@@ -168,6 +169,38 @@ class DeleteBgm(_Operation):
-     clip: str = _BGM_CLIP
+@@ -44,6 +45,7 @@ from lib.edit_timeline.model import (
+ from lib.edit_timeline.sources import EpisodeSources
+ from lib.speech.speech_composition import SpeechMode
+
++REASON_MAX_LENGTH = 200
+ MIN_TRIM_MICROSECONDS = 100_000
+ """截取后至少保留的画面时长。"""
+
+@@ -86,6 +88,7 @@ class InsertClip(_Operation):
+     )
+     trim: TrimSpec | None = Field(default=None, description="截取；省略时整段使用")
+     hold: FiniteFloat = Field(default=0.0, description="尾部定格延长，秒，0–10")
++    reason: str | None = Field(default=None, description="剪辑理由，渲染时忽略")
+     transition_to_next: TransitionSpec | None = Field(default=None, description="到下一片段的转场；省略为硬切")
+
+
+@@ -124,6 +127,12 @@ class SetHold(_Operation):
+     hold: FiniteFloat = Field(description="尾部定格延长，秒，0–10；0 表示不延长")
+
+
++class SetReason(_Operation):
++    op: Literal["set_reason"]
++    clip: str = _CLIP
++    reason: str | None = Field(description="剪辑理由；null 表示清除")
++
++
+ class SetTransition(_Operation):
+     op: Literal["set_transition"]
+     clip: str = _CLIP
+@@ -185,6 +194,42 @@ class SetSubtitle(_Operation):
+     )
  
  
 +_OVERLAY_CLIP = Field(min_length=1, description="文字浮层 ID，如 o1")
@@ -284,14 +193,18 @@ index ce5bca7..a26593a 100644
 +
 +class InsertOverlay(_Operation):
 +    op: Literal["insert_overlay"]
-+    kind: Literal["character_intro"] = Field(default="character_intro", description="文字层类型（首期支持 character_intro）")
++    kind: Literal["character_intro"] = Field(
++        default="character_intro", description="文字层类型（首期支持 character_intro）"
++    )
 +    character: str = Field(min_length=1, max_length=80, description="角色本体标识（衍生造型统一填本体名）")
 +    clip: str = _CLIP
 +    source_start: FiniteFloat = Field(default=0.0, description="在绑定剪辑片段源素材中的起点，秒，须 ≥ 0")
 +    duration: FiniteFloat = Field(default=2.5, description="显示时长，秒，须 > 0，默认 2.5 秒")
 +    title: str = Field(min_length=1, max_length=60, description="第一行人物姓名")
 +    subtitle: str = Field(default="", max_length=120, description="第二行简短身份或关系")
-+    position: Literal["lower_left", "lower_right"] = Field(default="lower_left", description="画面位置：lower_left 或 lower_right")
++    position: Literal["lower_left", "lower_right"] = Field(
++        default="lower_left", description="画面位置：lower_left 或 lower_right"
++    )
 +
 +
 +class SetOverlay(_Operation):
@@ -313,28 +226,34 @@ index ce5bca7..a26593a 100644
 +
  type TimelineOperation = Annotated[
      InsertClip
-     | DeleteClip
-@@ -180,7 +213,10 @@ type TimelineOperation = Annotated[
+     | SplitClip
+@@ -193,12 +238,16 @@ type TimelineOperation = Annotated[
+     | SetTrim
+     | SetVolume
+     | SetHold
++    | SetReason
+     | SetTransition
      | PlaceNarration
      | InsertBgm
      | SetBgm
--    | DeleteBgm,
-+    | DeleteBgm
+     | DeleteBgm
+-    | SetSubtitle,
++    | SetSubtitle
 +    | InsertOverlay
 +    | SetOverlay
 +    | DeleteOverlay,
      Field(discriminator="op"),
  ]
  
-@@ -198,6 +234,7 @@ class AppliedBatch:
+@@ -212,6 +261,7 @@ class AppliedBatch:
      content: EditTimelineContent
      next_clip_number: int
      next_bgm_number: int
 +    next_overlay_number: int
      targets: frozenset[str]
-     referenced: frozenset[str]
-     last_operation: dict[str, int]
-@@ -213,12 +250,19 @@ def _invalid(index: int, message: str, *, clip_id: str | None = None, **params:
+     changed: frozenset[str]
+     deleted: frozenset[str]
+@@ -227,15 +277,22 @@ def _invalid(index: int, message: str, *, clip_id: str | None = None, **params:
  
  class _Batch:
      def __init__(
@@ -348,14 +267,48 @@ index ce5bca7..a26593a 100644
      ) -> None:
          self.clips: list[EditClip] = list(content.clips)
          self.bgm: list[BgmClip] = list(content.bgm)
+         self.subtitles: dict[tuple[str, int], SubtitleOverride] = {
+             (item.clip, item.index): item for item in content.subtitle_overrides
+         }
 +        self.overlays: list[OverlayClip] = list(content.overlays)
          self.next_clip_number = next_clip_number
          self.next_bgm_number = next_bgm_number
 +        self.next_overlay_number = next_overlay_number
          self.sources = sources
          self.targets: set[str] = set()
-         self.referenced: set[str] = set()
-@@ -404,6 +448,12 @@ class _Batch:
+         self.last_operation: dict[str, int] = {}
+@@ -318,6 +375,20 @@ class _Batch:
+             )
+         return seconds_to_microseconds(value)
+
++    def _reason(self, index: int, clip_id: str | None, value: str | None) -> str | None:
++        reason = value.strip() if value is not None else ""
++        if not reason:
++            return None
++        if len(reason) > REASON_MAX_LENGTH:
++            raise _invalid(
++                index,
++                f"剪辑理由超过 {REASON_MAX_LENGTH} 个字符",
++                clip_id=clip_id,
++                field="reason",
++                allowed=f"1–{REASON_MAX_LENGTH} 个字符或 null",
++            )
++        return reason
++
+     def _transition(self, index: int, clip_id: str | None, spec: TransitionSpec | None) -> Transition | None:
+         if spec is None:
+             return None
+@@ -375,6 +446,9 @@ class _Batch:
+             case SetHold(clip=clip_id, hold=hold):
+                 position = self._position(index, clip_id)
+                 self._replace(index, position, hold_us=self._hold(index, clip_id, hold))
++            case SetReason(clip=clip_id, reason=reason):
++                position = self._position(index, clip_id)
++                self._replace(index, position, reason=self._reason(index, clip_id, reason))
+             case SetTransition(clip=clip_id, transition=spec):
+                 position = self._position(index, clip_id)
+                 transition = self._transition(index, clip_id, spec)
+@@ -388,6 +462,12 @@ class _Batch:
                  self._set_bgm(index, operation)
              case DeleteBgm(clip=clip_id):
                  self._touch_bgm(index, self.bgm.pop(self._bgm_position(index, clip_id)))
@@ -365,15 +318,38 @@ index ce5bca7..a26593a 100644
 +                self._set_overlay(index, operation)
 +            case DeleteOverlay(overlay=overlay_id):
 +                self._touch_overlay(index, self.overlays.pop(self._overlay_position(index, overlay_id)))
- 
-     def _insert(self, index: int, operation: InsertClip) -> None:
-         unit = self.sources.unit(operation.unit_id)
-@@ -650,6 +700,71 @@ class _Batch:
+             case SetSubtitle():
+                 self._set_subtitle(index, operation)
+
+@@ -478,11 +558,15 @@ class _Batch:
+             unit_id=clip.unit_id,
+             trim=trim.model_copy(update={"in_us": cut}),
+             source_volume=clip.source_volume,
++            reason=clip.reason,
+             hold_us=clip.hold_us,
+             transition_to_next=clip.transition_to_next,
+         )
+         self.clips.insert(position + 1, self._touch(index, right))
+         self.next_clip_number += 1
++        for pos, overlay in enumerate(self.overlays):
++            if overlay.clip_id == clip.id and overlay.source_start_us >= cut:
++                self.overlays[pos] = self._touch_overlay(index, overlay.model_copy(update={"clip_id": right.id}))
+         for (owner, at), item in list(self.subtitles.items()):
+             if owner == clip.id:
+                 self.subtitles[(right.id, at)] = item.model_copy(update={"clip": right.id})
+@@ -507,6 +591,7 @@ class _Batch:
+                 else default_source_volume(unit.speech_mode)
+             ),
+             hold_us=self._hold(index, None, operation.hold),
++            reason=self._reason(index, None, operation.reason),
+             carries_narration=not any(item.carries_narration for item in self.clips if item.unit_id == unit.unit_id),
+             transition_to_next=self._transition(index, None, operation.transition_to_next),
+         )
+@@ -722,6 +807,71 @@ class _Batch:
+                 allowed=f"不与 {other.id} 重叠的起点或更短的截取",
              )
  
- 
 +    def _overlay_position(self, index: int, overlay_id: str) -> int:
-+        self.referenced.add(overlay_id)
 +        self.targets.add(overlay_id)
 +        for position, overlay in enumerate(self.overlays):
 +            if overlay.id == overlay_id:
@@ -423,7 +399,9 @@ index ce5bca7..a26593a 100644
 +            self._position(index, operation.clip, field="clip_id")
 +            changes["clip_id"] = operation.clip
 +        if operation.source_start is not None:
-+            changes["source_start_us"] = self._seconds_at_least_zero(index, overlay_id, "source_start", operation.source_start)
++            changes["source_start_us"] = self._seconds_at_least_zero(
++                index, overlay_id, "source_start", operation.source_start
++            )
 +        if operation.duration is not None:
 +            changes["duration_us"] = self._overlay_duration_us(index, overlay_id, operation.duration)
 +        if operation.title is not None:
@@ -436,59 +414,54 @@ index ce5bca7..a26593a 100644
 +        if updated != current:
 +            self.overlays[pos] = self._touch_overlay(index, updated)
 +
-+
+
  def _bgm_order(clip: BgmClip) -> tuple[int, int]:
      return clip.start_us, clip_number(clip.id)
- 
-@@ -661,22 +776,28 @@ def apply_operations(
+@@ -734,9 +884,10 @@ def apply_operations(
      sources: EpisodeSources,
      *,
      next_bgm_number: int,
 +    next_overlay_number: int = 1,
-     check_windows: bool = True,
  ) -> AppliedBatch:
-     """依次应用一批操作；任一条非法即抛出 ``operation_invalid``。
- 
-     ``check_windows`` 为 False 时跳过整批的转场窗口与 BGM 摆放检查，只用于先判断并发冲突的预演。
-     """
+     """依次应用并校验整批操作。"""
 -    batch = _Batch(content, next_clip_number, next_bgm_number, sources)
 +    batch = _Batch(content, next_clip_number, next_bgm_number, sources, next_overlay_number=next_overlay_number)
+     deleted = set()
      for index, operation in enumerate(operations):
          batch.apply(index, operation)
-     if check_windows:
-         batch.check_transition_windows()
-         batch.check_bgm()
-     return AppliedBatch(
--        content=EditTimelineContent(clips=tuple(batch.clips), bgm=tuple(sorted(batch.bgm, key=_bgm_order))),
-+        content=EditTimelineContent(
-+            clips=tuple(batch.clips),
-+            bgm=tuple(sorted(batch.bgm, key=_bgm_order)),
+@@ -745,6 +896,8 @@ def apply_operations(
+             deleted.add(operation.clip)
+         if isinstance(operation, DeleteBgm) and clip_number(operation.clip) < next_bgm_number:
+             deleted.add(operation.clip)
++        if isinstance(operation, DeleteOverlay) and clip_number(operation.overlay) < next_overlay_number:
++            deleted.add(operation.overlay)
+     batch.check_transition_windows()
+     batch.check_bgm()
+     # 片段删除后它的改字不再有显示的地方，一并移除
+@@ -754,9 +907,11 @@ def apply_operations(
+             clips=tuple(batch.clips),
+             bgm=tuple(sorted(batch.bgm, key=_bgm_order)),
+             subtitle_overrides=tuple(batch.subtitles[key] for key in sorted(batch.subtitles) if key[0] in remaining),
 +            overlays=tuple(sorted(batch.overlays, key=lambda o: clip_number(o.id))),
-+        ),
+         ),
          next_clip_number=batch.next_clip_number,
          next_bgm_number=batch.next_bgm_number,
 +        next_overlay_number=batch.next_overlay_number,
          targets=frozenset(batch.targets),
-         referenced=frozenset(batch.referenced),
-         last_operation=dict(batch.last_operation),
-@@ -716,9 +837,13 @@ def _longest_common_subsequence(left: list[str], right: list[str]) -> set[str]:
- 
- 
- def diff_content(before: EditTimelineContent, after: EditTimelineContent) -> ContentDiff:
--    """剪辑片段与 BGM 片段一起比较；BGM 片段按绝对起点摆放，没有相对顺序，不计移动。"""
--    old: dict[str, EditClip | BgmClip] = {clip.id: clip for clip in (*before.clips, *before.bgm)}
--    new: dict[str, EditClip | BgmClip] = {clip.id: clip for clip in (*after.clips, *after.bgm)}
-+    """剪辑片段、BGM 片段与文字浮层一起比较；BGM 与浮层不计相对顺序移动。"""
-+    old: dict[str, EditClip | BgmClip | OverlayClip] = {
-+        clip.id: clip for clip in (*before.clips, *before.bgm, *before.overlays)
-+    }
-+    new: dict[str, EditClip | BgmClip | OverlayClip] = {
-+        clip.id: clip for clip in (*after.clips, *after.bgm, *after.overlays)
-+    }
-     common_before = [clip.id for clip in before.clips if clip.id in new]
-     common_after = [clip.id for clip in after.clips if clip.id in old]
-     in_order = _longest_common_subsequence(common_before, common_after)
-@@ -743,8 +868,9 @@ def restore_changed_clip_ids(before: EditTimelineContent, after: EditTimelineCon
+         changed=frozenset(batch.last_operation) | batch.changed_subtitle_clips,
+         deleted=frozenset(deleted),
+@@ -765,8 +920,8 @@ def apply_operations(
+
+ def restore_changes(before: EditTimelineContent, after: EditTimelineContent) -> tuple[frozenset[str], frozenset[str]]:
+     """恢复整版时比较字段和共有片段的相对位置，返回受影响与删除的 ID。"""
+-    old = {clip.id: clip for clip in (*before.clips, *before.bgm)}
+-    new = {clip.id: clip for clip in (*after.clips, *after.bgm)}
++    old = {clip.id: clip for clip in (*before.clips, *before.bgm, *before.overlays)}
++    new = {clip.id: clip for clip in (*after.clips, *after.bgm, *after.overlays)}
+     changed = {key for key, clip in new.items() if old.get(key) != clip}
+     subtitle_changes = set(before.subtitle_overrides) ^ set(after.subtitle_overrides)
+     changed.update(item.clip for item in subtitle_changes if item.clip in new)
+@@ -779,8 +934,9 @@ def restore_changes(before: EditTimelineContent, after: EditTimelineContent) ->
  
  
  def sorted_clip_ids(clip_ids: set[str] | frozenset[str]) -> tuple[str, ...]:
@@ -500,8 +473,8 @@ index ce5bca7..a26593a 100644
  
  
  __all__ = [
-@@ -758,12 +884,15 @@ __all__ = [
-     "ContentDiff",
+@@ -792,13 +948,17 @@ __all__ = [
+     "AppliedBatch",
      "DeleteBgm",
      "DeleteClip",
 +    "DeleteOverlay",
@@ -512,23 +485,25 @@ index ce5bca7..a26593a 100644
      "PlaceNarration",
      "SetBgm",
      "SetHold",
++    "SetReason",
+     "SetSubtitle",
 +    "SetOverlay",
-     "SetReason",
      "SetTransition",
      "SetTrim",
+     "SetVolume",
 diff --git a/lib/edit_timeline/readout.py b/lib/edit_timeline/readout.py
-index d2ea94e..81878f7 100644
+index 09aed10..651f4aa 100644
 --- a/lib/edit_timeline/readout.py
 +++ b/lib/edit_timeline/readout.py
-@@ -11,6 +11,7 @@ from typing import Any, Literal
- 
- from pydantic import BaseModel, ConfigDict
+@@ -9,6 +9,7 @@ from dataclasses import dataclass
+ from enum import StrEnum
+ from typing import Any, Literal
  
 +from dramaflow.postproduction.character_intro import resolve_overlay_placement
+ from pydantic import BaseModel, ConfigDict
+ 
  from lib.edit_timeline.bgm import place_bgm
- from lib.edit_timeline.model import (
-     VOICEOVER_SOURCE_VOLUME,
-@@ -49,6 +50,9 @@ class IssueCode(StrEnum):
+@@ -53,6 +54,9 @@ class IssueCode(StrEnum):
      NARRATION_SOURCE_COLLISION = "narration_source_collision"
      SUBTITLE_MISSING_GLYPHS = "subtitle_missing_glyphs"
      BGM_MISSING = "bgm_missing"
@@ -538,7 +513,7 @@ index d2ea94e..81878f7 100644
  
  
  ISSUE_LEVELS: dict[IssueCode, tuple[IssueSeverity, IssueScope]] = {
-@@ -62,6 +66,9 @@ ISSUE_LEVELS: dict[IssueCode, tuple[IssueSeverity, IssueScope]] = {
+@@ -68,6 +72,9 @@ ISSUE_LEVELS: dict[IssueCode, tuple[IssueSeverity, IssueScope]] = {
      IssueCode.NARRATION_SOURCE_COLLISION: (IssueSeverity.WARNING, IssueScope.WITH_NARRATION),
      IssueCode.SUBTITLE_MISSING_GLYPHS: (IssueSeverity.WARNING, IssueScope.ALL),
      IssueCode.BGM_MISSING: (IssueSeverity.BLOCKING, IssueScope.ALL),
@@ -548,7 +523,7 @@ index d2ea94e..81878f7 100644
  }
  """每种 issue 的固定级别与影响范围；读取结果与出片前的阻断检查共用这张表。"""
  
-@@ -152,6 +159,23 @@ class BgmView(_View):
+@@ -173,6 +180,23 @@ class BgmView(_View):
      fade_out: float
  
  
@@ -572,15 +547,15 @@ index d2ea94e..81878f7 100644
  class TimelineIdentity(_View):
      id: str
      name: str
-@@ -165,6 +189,7 @@ class EditTimelineReadout(_View):
-     duration: float
+@@ -198,6 +222,7 @@ class EditTimelineReadout(_View):
      clips: tuple[ClipView, ...]
      bgm: tuple[BgmView, ...]
+     subtitle_overrides: tuple[SubtitleOverrideView, ...]
 +    overlays: tuple[OverlayView, ...] = ()
      issues: tuple[TimelineIssue, ...]
  
  
-@@ -425,6 +450,97 @@ def project_readout(
+@@ -452,6 +477,91 @@ def project_readout(
          for item in sorted(revision.content.bgm, key=lambda item: item.start_us)
          for placed in (placements.get(item.id),)
      )
@@ -610,14 +585,8 @@ index d2ea94e..81878f7 100644
 +                timeline_issue(IssueCode.OVERLAY_CLIP_MISSING, clip_ids=(ov.id, ov.clip_id), character=ov.character)
 +            )
 +            continue
-+        unit = sources.unit(bound.clip.unit_id)
-+        media = sources.media.get(bound.clip.unit_id)
-+        whole_us = (
-+            media.video_duration_us
-+            if media is not None and media.video_duration_us is not None
-+            else (unit.scripted_duration_us if unit is not None else 0)
-+        )
-+        src_in, src_out = effective_source_range_us(bound.clip, media.video_version if media is not None else None, whole_us)
++        src_in = bound.clip.trim.in_us if bound.clip.trim else 0
++        src_out = bound.clip.trim.out_us if bound.clip.trim else 0
 +        projected = resolve_overlay_placement(
 +            overlay_id=ov.id,
 +            character=ov.character,
@@ -678,20 +647,20 @@ index d2ea94e..81878f7 100644
      return EditTimelineReadout(
          timeline=TimelineIdentity(id=document.id, name=document.name, episode=document.episode),
          revision=revision.number,
-@@ -432,10 +548,12 @@ def project_readout(
-         duration=microseconds_to_seconds(cursor_us),
-         clips=tuple(clips),
-         bgm=bgm,
+@@ -470,10 +580,12 @@ def project_readout(
+             )
+             for item in revision.content.subtitle_overrides
+         ),
 +        overlays=tuple(overlays_out),
          issues=(
-             *_structural_issues(revision, sources),
+             *_structural_issues(clips, sources),
              *_narration_issues(placed, sources, cursor_us),
              *bgm_missing_issues(revision.content, sources.bgm),
 +            *overlay_issues,
          ),
      )
  
-@@ -451,6 +569,7 @@ __all__ = [
+@@ -489,6 +601,7 @@ __all__ = [
      "IssueScope",
      "IssueSeverity",
      "NarrationView",
@@ -700,7 +669,7 @@ index d2ea94e..81878f7 100644
      "TimelineIssue",
      "TransitionView",
 diff --git a/lib/edit_timeline/service.py b/lib/edit_timeline/service.py
-index db61e65..5a1d363 100644
+index 1c2d486..f730414 100644
 --- a/lib/edit_timeline/service.py
 +++ b/lib/edit_timeline/service.py
 @@ -34,6 +34,7 @@ from lib.edit_timeline.readout import (
@@ -711,7 +680,7 @@ index db61e65..5a1d363 100644
      TimelineIdentity,
      TimelineIssue,
      project_readout,
-@@ -124,6 +125,7 @@ class EditTimelineWriteResult(BaseModel):
+@@ -122,6 +123,7 @@ class EditTimelineWriteResult(BaseModel):
      duration: float
      clips: tuple[ClipView, ...]
      bgm: tuple[BgmView, ...]
@@ -719,7 +688,7 @@ index db61e65..5a1d363 100644
      deleted_clip_ids: tuple[str, ...]
      issues: tuple[TimelineIssue, ...]
  
-@@ -187,6 +189,7 @@ def _new_document(
+@@ -195,6 +197,7 @@ def _new_document(
      author: RevisionAuthor,
      next_clip_number: int,
      next_bgm_number: int = 1,
@@ -727,15 +696,15 @@ index db61e65..5a1d363 100644
  ) -> EditTimelineDocument:
      """以 ``content`` 为修订 1 的新剪辑时间线，ID 随机生成。"""
      now = _utc_now()
-@@ -197,6 +200,7 @@ def _new_document(
+@@ -205,6 +208,7 @@ def _new_document(
          created_at=now,
          next_clip_number=next_clip_number,
          next_bgm_number=next_bgm_number,
 +        next_overlay_number=next_overlay_number,
-         revisions=(
-             TimelineRevision(
-                 number=1,
-@@ -287,6 +291,7 @@ class EditTimelineService:
+         latest=TimelineRevision(
+             number=1,
+             author=author,
+@@ -334,6 +338,7 @@ class EditTimelineService:
                  author=author,
                  next_clip_number=source.next_clip_number,
                  next_bgm_number=source.next_bgm_number,
@@ -743,7 +712,7 @@ index db61e65..5a1d363 100644
              )
              store.write(document)
          return document
-@@ -513,6 +518,7 @@ class EditTimelineService:
+@@ -529,6 +534,7 @@ class EditTimelineService:
              duration=readout.duration,
              clips=tuple(clip for clip in readout.clips if clip.id in written.affected),
              bgm=tuple(item for item in readout.bgm if item.id in written.affected),
@@ -751,51 +720,27 @@ index db61e65..5a1d363 100644
              deleted_clip_ids=sorted_clip_ids(written.deleted),
              issues=readout.issues,
          )
-@@ -555,6 +561,7 @@ class EditTimelineService:
+@@ -578,6 +584,7 @@ class EditTimelineService:
                      operations,
                      sources,
                      next_bgm_number=document.next_bgm_number,
-+            next_overlay_number=document.next_overlay_number,
++                    next_overlay_number=document.next_overlay_number,
                  )
-             changes = diff_content(latest.content, applied.content)
-             revision = TimelineRevision(
-@@ -571,6 +578,7 @@ class EditTimelineService:
-                     **document.model_dump(),
+             except EditTimelineError as exc:
+                 exc.params.update(latest_revision=latest.number, action="correct_operations")
+@@ -595,6 +602,7 @@ class EditTimelineService:
+                 update={
                      "next_clip_number": applied.next_clip_number,
                      "next_bgm_number": applied.next_bgm_number,
 +                    "next_overlay_number": applied.next_overlay_number,
-                     "revisions": (*document.revisions, revision),
+                     "latest": revision,
                  }
              )
-@@ -611,6 +619,7 @@ class EditTimelineService:
-             operations,
-             sources,
-             next_bgm_number=document.next_bgm_number,
-+            next_overlay_number=document.next_overlay_number,
-             check_windows=False,
-         )
-         touched = on_base.referenced | frozenset(on_base.last_operation)
-@@ -635,6 +644,7 @@ class EditTimelineService:
-             operations,
-             sources,
-             next_bgm_number=document.next_bgm_number,
-+            next_overlay_number=document.next_overlay_number,
-             check_windows=False,
-         )
-         if conflicting := frozenset(on_latest.last_operation) & since_base:
-@@ -652,6 +662,7 @@ class EditTimelineService:
-             operations,
-             sources,
-             next_bgm_number=document.next_bgm_number,
-+            next_overlay_number=document.next_overlay_number,
-         )
- 
-     async def list_timelines(self, project_name: str, *, episode: int | None = None) -> tuple[TimelineSummary, ...]:
 diff --git a/lib/final_cut/basis.py b/lib/final_cut/basis.py
-index 79d5aae..69df8ee 100644
+index f7ff7ec..0e533b5 100644
 --- a/lib/final_cut/basis.py
 +++ b/lib/final_cut/basis.py
-@@ -32,7 +32,7 @@ from lib.artifacts.version_manager import (
+@@ -33,7 +33,7 @@ from lib.artifacts.version_media import VersionMedia, version_media
  from lib.artifacts.video_visual_provenance import resolve_video_aspect_ratio
  from lib.bgm.library import BgmSource
  from lib.edit_timeline.bgm import bgm_sources_input
@@ -804,7 +749,7 @@ index 79d5aae..69df8ee 100644
  from lib.final_cut.render_plan import OutputProfile, output_profile_for_aspect_ratio
  from lib.jianying_draft.basis import DraftNarration, DraftUnitBasis, default_draft_narration
  from lib.project.resource_paths import resource_relative_path
-@@ -40,13 +40,14 @@ from lib.project.resource_paths import resource_relative_path
+@@ -41,13 +41,14 @@ from lib.project.resource_paths import resource_relative_path
  FINAL_CUT_BASIS_KIND = "final-cut/episode"
  FINAL_CUT_BASIS_VERSION = 1
  
@@ -821,7 +766,7 @@ index 79d5aae..69df8ee 100644
  
  
  @dataclass(frozen=True, slots=True)
-@@ -68,6 +69,10 @@ class FinalCutVariant:
+@@ -69,6 +70,10 @@ class FinalCutVariant:
      def burns_subtitles(self) -> bool:
          return self.subtitles == BURNED_SUBTITLES
  
@@ -832,7 +777,7 @@ index 79d5aae..69df8ee 100644
      @property
      def consumes_unit_materials(self) -> bool:
          """带旁白或烧入字幕的版本要取各视频单元的素材层（旁白配音与字幕）。"""
-@@ -77,7 +82,7 @@ class FinalCutVariant:
+@@ -78,7 +83,7 @@ class FinalCutVariant:
  FINAL_CUT_VARIANTS = tuple(
      FinalCutVariant(narration, subtitles)
      for narration in (WITHOUT_NARRATION, WITH_NARRATION)
@@ -841,7 +786,7 @@ index 79d5aae..69df8ee 100644
  )
  """成片的全部产物身份组合；带旁白版本只对 TTS 配音项目开放。"""
  
-@@ -226,6 +231,7 @@ class FinalCutInputs:
+@@ -219,6 +224,7 @@ class FinalCutInputs:
      bgm: tuple[BgmClip, ...] = ()
      bgm_sources: Mapping[str, BgmSource] = field(default_factory=dict)
      """BGM 轨所引用的 BGM；不在项目里或文件已不在的不在其中。"""
@@ -849,7 +794,7 @@ index 79d5aae..69df8ee 100644
  
  
  def resolve_final_cut_inputs(
-@@ -266,6 +272,7 @@ def resolve_final_cut_inputs(
+@@ -259,6 +265,7 @@ def resolve_final_cut_inputs(
          missing_video_units=tuple(missing),
          bgm=revision.content.bgm,
          bgm_sources=dict(bgm_sources or {}),
@@ -857,7 +802,7 @@ index 79d5aae..69df8ee 100644
      )
  
  
-@@ -309,6 +316,10 @@ def final_cut_basis(inputs: FinalCutInputs) -> ArtifactBasis:
+@@ -302,6 +309,10 @@ def final_cut_basis(inputs: FinalCutInputs) -> ArtifactBasis:
              "clips": [clip.model_dump(mode="json") for clip in sorted(inputs.bgm, key=lambda item: item.id)],
              "sources": bgm_sources_input(inputs.bgm, inputs.bgm_sources),
          }
@@ -868,7 +813,7 @@ index 79d5aae..69df8ee 100644
      return ArtifactBasis.build(FINAL_CUT_BASIS_KIND, kind_version=FINAL_CUT_BASIS_VERSION, inputs=basis_inputs)
  
  
-@@ -318,6 +329,7 @@ __all__ = [
+@@ -311,6 +322,7 @@ __all__ = [
      "FINAL_CUT_BASIS_VERSION",
      "FINAL_CUT_VARIANTS",
      "NO_SUBTITLES",
@@ -877,71 +822,27 @@ index 79d5aae..69df8ee 100644
      "WITH_NARRATION",
      "ConsumedClip",
 diff --git a/lib/final_cut/service.py b/lib/final_cut/service.py
-index 72c3a6f..70f69c9 100644
+index f8113b8..4be35db 100644
 --- a/lib/final_cut/service.py
 +++ b/lib/final_cut/service.py
-@@ -18,6 +18,7 @@ from typing import Any
- 
- from pydantic import BaseModel, ConfigDict
- 
-+from dramaflow.postproduction.character_intro import PlacedCharacterIntro, resolve_overlay_placement
- from lib.artifacts.artifact_currency import active_artifact_currency_resolver, read_artifact_content_digest
- from lib.artifacts.artifact_manifest import ArtifactStatus, ProjectArtifactManifestAdapter
- from lib.artifacts.rendered_artifact import commit_rendered_artifact, read_render_record
-@@ -430,6 +431,37 @@ class FinalCutService:
+@@ -448,6 +448,8 @@ class FinalCutService:
                  BurnedSubtitle(start_us=item.start_us, end_us=item.end_us, text=item.text)
                  for item in placement.subtitles
              )
-+        placed_overlays: tuple[PlacedCharacterIntro, ...] = ()
-+        if variant.burns_overlays and inputs.overlays:
-+            if placement is not None:
-+                placed_overlays = placement.overlays
-+            else:
-+                # Overlays-only renders do not fetch unit materials; project overlays from render plan directly.
-+                fps = plan.profile.fps
-+                total_us = plan.total_frames * 1_000_000 // fps
-+                plan_by_clip = {p.clip.clip_id: p for p in plan.clips}
-+                ovs: list[PlacedCharacterIntro] = []
-+                for ov in inputs.overlays:
-+                    pclip = plan_by_clip.get(ov.clip_id)
-+                    if pclip is None:
-+                        continue
-+                    proj = resolve_overlay_placement(
-+                        overlay_id=ov.id,
-+                        character=ov.character,
-+                        clip_id=ov.clip_id,
-+                        source_start_us=ov.source_start_us,
-+                        duration_us=ov.duration_us,
-+                        title=ov.title,
-+                        subtitle=ov.subtitle,
-+                        position=ov.position,
-+                        clip_timeline_start_us=pclip.start_frame * 1_000_000 // fps,
-+                        clip_source_in_us=pclip.clip.source_in_us,
-+                        clip_source_out_us=pclip.clip.source_in_us + pclip.clip.source_duration_us,
-+                        timeline_duration_us=total_us,
-+                    )
-+                    if proj is not None:
-+                        ovs.append(proj)
-+                placed_overlays = tuple(sorted(ovs, key=lambda o: o.start_us))
++        placed_overlays = placement.overlays if variant.burns_overlays else ()
++
  
          def audio_inputs() -> tuple[tuple[NarrationInput, ...], tuple[BgmInput, ...]]:
              narrations: tuple[NarrationInput, ...] = ()
-@@ -438,6 +470,14 @@ class FinalCutService:
-             return narrations, self._bgm(project_dir, inputs, plan.total_frames * 1_000_000 // plan.profile.fps)
+@@ -456,6 +458,7 @@ class FinalCutService:
+             return narrations, self._bgm(project_dir, placement)
  
          narrations, bgm = await asyncio.to_thread(audio_inputs)
-+        speech_windows: tuple[tuple[int, int], ...] = placement.speech_windows if placement is not None else ()
-+        if not speech_windows and bgm and self._unit_materials is not None and placement is None:
-+            # Best-effort load recorded speech windows for BGM ducking even on no-subtitle renders.
-+            try:
-+                duck_materials = await self._materials(project_name, checked)
-+                speech_windows = self._placement(checked, duck_materials, media).speech_windows
-+            except Exception:
-+                speech_windows = ()
++        speech_windows = placement.speech_windows
          ffmpeg = ffmpeg_executable()
  
          async def render_step(output: Path, workspace: Path) -> None:
-@@ -449,6 +489,8 @@ class FinalCutService:
+@@ -467,6 +470,8 @@ class FinalCutService:
                  narrations=narrations,
                  bgm=bgm,
                  subtitles=burned,
@@ -1005,7 +906,7 @@ index a722035..a1599a2 100644
  
  
 diff --git a/lib/jianying_draft/archive.py b/lib/jianying_draft/archive.py
-index 2910728..050982a 100644
+index 41abe1b..b26489a 100644
 --- a/lib/jianying_draft/archive.py
 +++ b/lib/jianying_draft/archive.py
 @@ -36,6 +36,7 @@ from pyJianYingDraft import (
@@ -1029,7 +930,7 @@ index 2910728..050982a 100644
          *(TrackSpec(TrackType.audio, _track_name(NARRATION_TRACK, index)) for index in range(len(narration_tracks))),
          *((TrackSpec(TrackType.audio, BGM_TRACK),) if placement.bgm else ()),
      ]
-@@ -261,6 +264,23 @@ def write_jianying_draft(
+@@ -262,6 +265,23 @@ def write_jianying_draft(
                  ),
                  _track_name(SUBTITLE_TRACK, index),
              )
@@ -1054,26 +955,26 @@ index 2910728..050982a 100644
  
      draft_dir = root / "drafts" / DRAFT_DIR
 diff --git a/lib/jianying_draft/placement.py b/lib/jianying_draft/placement.py
-index 6da6489..1898916 100644
+index c3f6dd8..06201ce 100644
 --- a/lib/jianying_draft/placement.py
 +++ b/lib/jianying_draft/placement.py
-@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
+@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
  from dataclasses import dataclass, replace
  from typing import Protocol
  
 +from dramaflow.postproduction.character_intro import PlacedCharacterIntro, resolve_overlay_placement
  from lib.bgm.library import BgmSource
  from lib.edit_timeline.bgm import place_bgm
- from lib.edit_timeline.model import EditClip, EditTimelineContent, Transition
-@@ -49,6 +50,7 @@ class UnitMaterial:
-     subtitles: tuple[UnitCue, ...]
-     narration_path: str | None = None
+ from lib.edit_timeline.model import EditTimelineContent, Transition
+@@ -28,6 +29,7 @@ class UnitMaterial:
      narration_duration_us: int | None = None
+     is_image: bool = False
+     content_version_id: str | None = None
 +    recorded_speech_timing: bool = False
  
      @property
      def subtitles_follow_narration(self) -> bool:
-@@ -149,6 +151,8 @@ class DraftPlacement:
+@@ -124,6 +126,8 @@ class DraftPlacement:
      narrations: tuple[PlacedNarration, ...]
      subtitles: tuple[PlacedSubtitle, ...]
      bgm: tuple[PlacedBgmAudio, ...] = ()
@@ -1081,27 +982,26 @@ index 6da6489..1898916 100644
 +    speech_windows: tuple[tuple[int, int], ...] = ()
  
  
- def _source_window(clip: EditClip, unit: UnitMaterial) -> tuple[int, int]:
-@@ -204,6 +208,7 @@ def place_timeline(
-     clips: list[PlacedClip] = []
+ def _within_timeline[T: (PlacedNarration, PlacedSubtitle)](items: list[T], duration_us: int) -> tuple[T, ...]:
+@@ -160,6 +164,7 @@ def place_timeline(
      narrations: list[PlacedNarration] = []
      subtitles: list[PlacedSubtitle] = []
+     overrides = content.subtitle_index()
 +    recorded_windows: list[tuple[int, int]] = []
      cursor = 0
-     for clip in content.clips:
-         unit = units.get(clip.unit_id)
-@@ -224,11 +229,39 @@ def place_timeline(
+     incoming = 0
+     for index, slot in enumerate(content.slots()):
+@@ -201,10 +206,38 @@ def place_timeline(
          clips.append(placed)
          if clip.carries_narration and unit.narration_path is not None and unit.narration_duration_us is not None:
-             narrations.append(PlacedNarration(clip.id, unit.narration_path, cursor, unit.narration_duration_us))
--        subtitles.extend(_clip_subtitles(placed, unit, carries=clip.carries_narration))
-+        clip_subs = _clip_subtitles(placed, unit, carries=clip.carries_narration)
+             narrations.append(PlacedNarration(clip.id, unit.narration_path, slot.start_us, unit.narration_duration_us))
+-        subtitles.extend(
++        clip_subs = tuple(
+             clip_subtitles(slot, unit.subtitles, overrides, follows_narration=unit.subtitles_follow_narration)
+         )
 +        subtitles.extend(clip_subs)
 +        if unit.recorded_speech_timing:
 +            recorded_windows.extend((sub.start_us, sub.end_us) for sub in clip_subs)
-         cursor += placed.source_duration_us + placed.hold_us
-     if clips and clips[-1].transition_to_next is not None:
-         clips[-1] = replace(clips[-1], transition_to_next=None)
      sources = bgm_sources or {}
 +    clamped_windows = tuple(
 +        (start, min(end, cursor)) for start, end in recorded_windows if start < cursor and min(end, cursor) > start
@@ -1131,7 +1031,7 @@ index 6da6489..1898916 100644
      return DraftPlacement(
          duration_us=cursor,
          clips=tuple(clips),
-@@ -248,6 +281,8 @@ def place_timeline(
+@@ -224,6 +257,8 @@ def place_timeline(
              for placed in place_bgm(content.bgm, cursor)
              if (source := sources.get(placed.bgm_id)) is not None
          ),
@@ -1141,18 +1041,18 @@ index 6da6489..1898916 100644
  
  
 diff --git a/server/routers/projects/edit_timelines.py b/server/routers/projects/edit_timelines.py
-index 3d1135e..09073c0 100644
+index 25aafff..f811b54 100644
 --- a/server/routers/projects/edit_timelines.py
 +++ b/server/routers/projects/edit_timelines.py
-@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse
+@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse
  from pydantic import BaseModel, ConfigDict, Field
- from starlette.background import BackgroundTask
  
+ from lib.artifacts.manifest_types import StoryboardFormat
 +from dramaflow.bgm.qc import check_drama_final_cut_requirements
  from lib.edit_timeline import (
      EditTimelineError,
      EditTimelineReadout,
-@@ -124,6 +125,9 @@ def edit_timeline_api_error(exc: EditTimelineError) -> ApiError:
+@@ -146,6 +147,9 @@ def edit_timeline_api_error(exc: EditTimelineError) -> ApiError:
  _FINAL_CUT_STATUS: dict[str, int] = {
      "final_cut_narration_unavailable": 422,
      "final_cut_blocked": 409,
@@ -1161,8 +1061,8 @@ index 3d1135e..09073c0 100644
 +    "final_cut_subtitles_unaligned": 409,
      "final_cut_video_version_corrupted": 409,
      "final_cut_narration_version_corrupted": 409,
-     "final_cut_empty": 422,
-@@ -390,6 +394,17 @@ async def render_final_cut(
+     "storyboard_export_missing": 409,
+@@ -424,6 +428,17 @@ async def render_final_cut(
              narration=request_body.narration,
              subtitles=request_body.subtitles,
          )
@@ -1181,7 +1081,7 @@ index 3d1135e..09073c0 100644
          raise edit_timeline_api_error(exc) from exc
      except FinalCutError as exc:
 diff --git a/server/services/presentation/edit_timelines.py b/server/services/presentation/edit_timelines.py
-index 181566f..693a9b0 100644
+index f0d8fcf..00645da 100644
 --- a/server/services/presentation/edit_timelines.py
 +++ b/server/services/presentation/edit_timelines.py
 @@ -3,6 +3,7 @@ creation, renaming, restoration, deletion,
@@ -1193,7 +1093,7 @@ index 181566f..693a9b0 100644
  from dataclasses import dataclass
  from functools import wraps
 @@ -11,6 +12,7 @@ from typing import Any, Literal, Self
- from pydantic import BaseModel, ConfigDict, Field, model_validator
+ from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
  from pydantic.json_schema import SkipJsonSchema
  
 +from dramaflow.bgm.shared_catalog import load_shared_bgm_catalog
@@ -1230,7 +1130,7 @@ index 181566f..693a9b0 100644
  
  
  _TIMELINE_ID_DESCRIPTION = "剪辑时间线 ID（如 tl-3f9a0c21），取自 get_timeline(view=list) 或 create_timeline"
-@@ -185,8 +202,34 @@ async def get_timeline(
+@@ -208,8 +225,34 @@ async def get_timeline(
          history = await EditTimelineService(services.projects).list_revisions(scope.project_name, value.timeline)
          return ToolOutcome(value=TimelineQueryResult(view="revisions", payload=history))
      tracks = await BgmLibraryService(services.projects).list(scope.project_name)
@@ -1268,26 +1168,27 @@ index 181566f..693a9b0 100644
  
  @_timeline_errors
 diff --git a/server/services/presentation/timeline_jianying_draft.py b/server/services/presentation/timeline_jianying_draft.py
-index 0902b58..91041a6 100644
+index 3350c45..b1976e4 100644
 --- a/server/services/presentation/timeline_jianying_draft.py
 +++ b/server/services/presentation/timeline_jianying_draft.py
-@@ -14,6 +14,7 @@ from dataclasses import dataclass
+@@ -12,6 +12,7 @@ from dataclasses import dataclass
  from pathlib import Path
  from typing import Any
  
 +from dramaflow.bgm.qc import audit_timeline_bgm
  from lib.artifacts.artifact_currency import active_artifact_currency_resolver, read_artifact_content_digest
  from lib.artifacts.artifact_manifest import ArtifactBasis, ArtifactKey, ArtifactStatus, ProjectArtifactManifestAdapter
- from lib.artifacts.rendered_artifact import commit_rendered_artifact, read_render_record
-@@ -195,6 +196,26 @@ class TimelineJianyingDraftService:
+ from lib.artifacts.rendered_artifact import commit_rendered_artifact, read_render_status, snapshot_render
+@@ -192,6 +193,27 @@ class TimelineJianyingDraftService:
              raise JianyingDraftError(
                  "jianying_draft_empty", "剪辑时间线没有可导出的剪辑片段", timeline_id=readout.timeline.id
              )
 +        if readout.bgm:
 +            project_dir = await asyncio.to_thread(self._projects.get_project_path, project_name)
-+            document = await asyncio.to_thread(lambda: EditTimelineStore(self._projects, project_name).find(timeline_id))
-+            target = document.revision(readout.revision)
-+            if target is not None and target.content.bgm:
++            store = await asyncio.to_thread(EditTimelineStore, self._projects, project_name)
++            document = await asyncio.to_thread(store.find, timeline_id)
++            target = await asyncio.to_thread(store.read_revision, document, readout.revision)
++            if target.content.bgm:
 +                findings = await asyncio.to_thread(
 +                    audit_timeline_bgm,
 +                    project_dir,
@@ -1318,3 +1219,73 @@ index 5fe3a1e..9a700e3 100644
      )
      return material, DraftUnitBasis(presentation.unit_id, presentation_digest=presentation.presentation_basis.digest)
  
+diff --git a/frontend/src/components/studio/edit/EditIssues.tsx b/frontend/src/components/studio/edit/EditIssues.tsx
+index 610c371..c5b3810 100644
+--- a/frontend/src/components/studio/edit/EditIssues.tsx
++++ b/frontend/src/components/studio/edit/EditIssues.tsx
+@@ -17,6 +17,9 @@ const ISSUE_DOT: Record<EditTimelineIssueCode, string> = {
+   narration_source_collision: "bg-warn",
+   subtitle_missing_glyphs: "bg-warn",
+   bgm_missing: "bg-destructive",
++  overlay_clip_missing: "bg-warn",
++  overlay_out_of_clip: "bg-warn",
++  overlay_missing_glyphs: "bg-warn",
+ };
+
+ export const ISSUE_LIST_HEADING_ID = "edit-view-issues-title";
+diff --git a/frontend/src/components/studio/edit/EditStage.tsx b/frontend/src/components/studio/edit/EditStage.tsx
+index 5f2c9b1..6e06d7a 100644
+--- a/frontend/src/components/studio/edit/EditStage.tsx
++++ b/frontend/src/components/studio/edit/EditStage.tsx
+@@ -234,6 +234,9 @@ function Preview({ player, view, aspect }: { player: PreviewPlayer; view: EditVi
+   const opacity = active ? fadeOpacity(active, player.t) : 1;
+   const showImage = active?.isImage && active.url;
+   const gap = active && !active.isImage && (!active.key || player.t >= active.pictureEnd) && player.t < active.holdStart;
++  const activeOverlays = (view.readout.overlays ?? []).filter(
++    (ov) => ov.status === "visible" && ov.start !== null && ov.end !== null && player.t >= ov.start && player.t < ov.end,
++  );
+   const subtitle = view.media.schedule.subtitles.find((item) => player.t >= item.start_us / 1e6 && player.t < (item.start_us + item.duration_us) / 1e6);
+   const layout = subtitleLayout(aspect);
+   const clip = active ? view.readout.clips.find((item) => item.id === active.clipId) : null;
+@@ -260,6 +263,21 @@ function Preview({ player, view, aspect }: { player: PreviewPlayer; view: EditVi
+         {gap ? (
+           <div className="absolute inset-0 flex items-center justify-center text-sm">{t("edit_view_stage_gap")}</div>
+         ) : null}
++          {activeOverlays.map((ov) => (
++            <div
++              key={ov.id}
++              data-testid={`edit-player-overlay-${ov.id}`}
++              className={cn(
++                "pointer-events-none absolute bottom-[22%] max-w-[78%] rounded-sm bg-black/55 px-2.5 py-1.5 backdrop-blur-[2px]",
++                ov.position === "lower_right" ? "right-[6%] text-right" : "left-[6%] text-left",
++              )}
++            >
++              <div className="text-[4.2cqmin] font-bold leading-tight text-white drop-shadow">{ov.title}</div>
++              {ov.subtitle && (
++                <div className="mt-0.5 text-[2.7cqmin] leading-snug text-amber-100/95 drop-shadow">{ov.subtitle}</div>
++              )}
++            </div>
++          ))}
+         {subtitle ? (
+           <p
+             data-testid="edit-player-subtitle"
+diff --git a/frontend/src/components/studio/edit/EditTracks.tsx b/frontend/src/components/studio/edit/EditTracks.tsx
+index c2a8538..f731c49 100644
+--- a/frontend/src/components/studio/edit/EditTracks.tsx
++++ b/frontend/src/components/studio/edit/EditTracks.tsx
+@@ -343,6 +343,15 @@ export function EditTracks({ view, player }: { view: EditView; player: PreviewPl
+               );
+             })}
+           </Lane>
++          {!!readout.overlays?.length && (
++            <Lane label="Intro" className="h-7">
++              {readout.overlays.map((ov) => ov.status === "visible" && ov.start !== null && ov.end !== null ? (
++                <span key={ov.id} data-testid={`edit-overlay-${ov.id}`} title={ov.title}
++                  className="absolute inset-y-1 truncate rounded-sm bg-amber-500/25 px-1 text-xs"
++                  style={{ left: ov.start * pps, width: (ov.end - ov.start) * pps }}>{ov.title}</span>
++              ) : null)}
++            </Lane>
++          )}
+           <Lane label={t("edit_track_music")} className="h-9">
+             {readout.bgm.map((item) => {
+               const active = gesture && gesture.id === item.id ? bgmMoved(item, gesture.kind, gesture.dx / pps, duration) : null;

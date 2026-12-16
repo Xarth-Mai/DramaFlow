@@ -14,7 +14,7 @@ Status: implemented
 
 ### 架构边界与目录职责
 
-- `upstream.lock`：固定已验证的上游仓库地址与完整 Commit SHA（`429caaf6f4344ca5b02b0a6505ba01d434cb9790`）
+- `upstream.lock`：固定已验证的上游仓库地址与完整 Commit SHA（`4dbdbc1ac9e2030d781b037d50b6966b4c4ab7b4`）
 - `dramaflow/`（26 文件、4,259 行）：独立 Python 增强包，承载全部可抽离业务逻辑，以 uv workspace 成员 `packages/dramaflow` 标准导入接入，禁用运行时 Monkey Patching
   - `dramaflow/auth/`：ChatGPT 订阅 OAuth、CLI、Responses 文本后端适配与 FastAPI 路由
   - `dramaflow/providers/`：MiniMax Voice Design 后端注册辅助与 H3 Prism 策略参数
@@ -26,7 +26,7 @@ Status: implemented
 - `prompts/`（13 文件、353 行）：最小必要资产与分集提示词模板覆写（角色四视图、场景平面+四向视图、道具多视角、`episode_plan` 短剧规则、`reference_video/unit.md` 与独立 `director/episode_direction.md`）
 - `presets/drama_short.json`：短剧生产预设
 - `Hermes/`（5 文件、132 行）：外部制作管理 Agent 资产（`SOUL.md`、`skills/arcreel-manager/SKILL.md`、`config.example.yaml`、`run.sh`），已切至上游 `get_pending_items` 与 `get_episode_source`
-- `patches/`（7 个有序补丁、148 个上游文件、+3,296 / −603 行）：仅承担模块注册、函数调用、参数透传、协议修复与最小 UI 接入，详见 [patches/README.md](../../patches/README.md)
+- `patches/`（8 个有序补丁）：仅承担模块注册、函数调用、参数透传、协议修复与最小 UI 接入，详见 [patches/README.md](../../patches/README.md)
 - `scripts/arcreel_build.py`（411 行）：可重复执行的上游获取、装配、补丁严格校验（`git apply --check`）、测试、镜像构建与上游更新演练工具
 - `deploy/arcreel/`：锁定依赖 `uv.lock`（199 包，含 `dramaflow`、`funasr`、`torch+cpu`、`torchaudio+cpu`）、systemd 单元、发布与回滚文档，直接复用上游官方 `Dockerfile`
 
@@ -71,3 +71,10 @@ Status: implemented
 - 上游更新演练：`upstream-check --commit b7d3c55fe7ee`（`main~1`）通过；`upstream-check --commit aa26c491ba33`（`main~5`）按预期 fail-fast 精准定位 `030-director-and-h3.patch` 在 `lib/script/script_writer.py` 的冲突
 - 容器构建与运行验证：`scripts/arcreel_build.py build-image` 从干净工作树构建 `localhost/dramaflow-arcreel:429caaf6-refactor`（2.34 GB，含 `pnpm build` 与 199 锁定 Python 包）；在独立容器加载迁移后生产库副本启动，`/health` 返回 `status=ok` 与 `commit=429caaf6+df-4de81854`，`/api/v1/chatgpt-subscription`、`/api/v1/system/config`、前端 `/`（HTTP 200）及 `/mcp` 鉴权（HTTP 401）均正常
 - 待授权后续项：真实付费全流程单集生成验收及 `papersite` 线上生产切换（需先获得付费与停机切换确认并执行线上快照备份）
+
+## 2026-12-16 上游同步
+
+- 从 `429caaf6f434` 更新至 `4dbdbc1ac9e2`，保留官方按镜头选模型、批次宫格和字幕改字流程。参考生视频项目仍用 `grid_storyboard` 控制整段故事板，剧集入口和 `generate-storyboard` 承接原分散的视频指导
+- 交付审计通过 `EditTimelineStore.read_revision` 读取指定修订。分割时按源时间将后段人物介绍转移到新片段，恢复修订时比较浮层变更
+- 旧版和新版均使用项目 v23，早期 v23 已完成原文迁移但仍内嵌时间线修订。对这类项目只执行上游剪辑迁移，保留现有 v2 时间线，不重复执行原文迁移。升级及回滚注意事项见[部署说明](../../deploy/arcreel/README.md)
+- 本地验收使用 `scripts/arcreel_build.py` 的 `check-patches`、`test` 与迁移专项回归。合成 v22 和早期 v23 样本均能保留参考生视频开关、读取历史浮层并在二次启动跳过迁移。前端复用本地依赖完成类型检查、Vite 构建与设置及剪辑用例，未验证生产数据或付费生成

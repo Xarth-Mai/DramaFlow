@@ -29,6 +29,7 @@ from dramaflow.postproduction.character_intro import (
 from lib.bgm.service import BgmError, BgmLibraryService
 from lib.edit_timeline.model import (
     BgmClip,
+    ClipTrim,
     EditClip,
     EditTimelineContent,
     EditTimelineDocument,
@@ -61,12 +62,12 @@ from lib.final_cut.basis import (
 )
 from lib.final_cut.errors import FinalCutError
 from lib.final_cut.ffmpeg_render import BgmInput, audio_mix_args
-from lib.final_cut.render_plan import OutputProfile, RenderClip, plan_render
+from lib.final_cut.render_plan import OutputProfile, plan_render
 from lib.final_cut.subtitles import BurnedSubtitle, ass_document
 from lib.infra.content_digest import sha256_file
 from lib.infra.ffmpeg import ffmpeg_executable
 from lib.jianying_draft.archive import write_jianying_draft
-from lib.jianying_draft.placement import UnitCue, UnitMaterial, place_timeline
+from lib.jianying_draft.placement import PlacedClip, UnitCue, UnitMaterial, place_timeline
 from lib.project.project_manager import ProjectManager
 from lib.speech.speech_composition import SpeechMode
 
@@ -306,15 +307,15 @@ async def test_real_ffmpeg_audio_mix_preserves_bgm_tail_for_speech_window_and_si
     _gen_tone_audio(bgm_file, freq=220, duration_s=5.0, volume=0.30)
 
     profile = OutputProfile(width=320, height=180, fps=24)
-    clip = RenderClip(
+    clip = PlacedClip(
+        start_us=0,
         clip_id="c1",
         unit_id="E1U1",
-        video_path=vid,
+        video_path=str(vid),
         source_in_us=0,
         source_duration_us=2_000_000,
         media_duration_us=2_000_000,
-        source_volume=1.0,
-        has_audio=True,
+        volume=1.0,
         hold_us=3_000_000,
         transition_to_next=None,
     )
@@ -380,8 +381,8 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
             episode=1,
             kind="video_units",
             units=(
-                ScriptUnit(unit_id="E1U1", scripted_duration_us=5_000_000, speech_mode=SpeechMode.CHARACTER_SPEECH, subtitle_text="你好"),
-                ScriptUnit(unit_id="E1U2", scripted_duration_us=4_000_000, speech_mode=SpeechMode.SILENT, subtitle_text=""),
+                ScriptUnit(unit_id="E1U1", scripted_duration_us=5_000_000, speech_mode=SpeechMode.CHARACTER_SPEECH),
+                ScriptUnit(unit_id="E1U2", scripted_duration_us=4_000_000, speech_mode=SpeechMode.SILENT),
             ),
         ),
         media={
@@ -394,8 +395,8 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
 
     content = EditTimelineContent(
         clips=(
-            EditClip(id="c1", unit_id="E1U1", source_volume=1.0),
-            EditClip(id="c2", unit_id="E1U2", source_volume=1.0),
+            EditClip(id="c1", unit_id="E1U1", source_volume=1.0, trim=ClipTrim(in_us=0, out_us=5_000_000, basis_version=1)),
+            EditClip(id="c2", unit_id="E1U2", source_volume=1.0, trim=ClipTrim(in_us=0, out_us=4_000_000, basis_version=1)),
         )
     )
 
@@ -433,14 +434,12 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
         next_clip_number=applied.next_clip_number,
         next_bgm_number=applied.next_bgm_number,
         next_overlay_number=applied.next_overlay_number,
-        revisions=(
-            TimelineRevision(
-                number=1,
-                author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
-                summary="add intro & move",
-                created_at="2026-12-13T00:00:00Z",
-                content=applied.content,
-            ),
+        latest=TimelineRevision(
+            number=1,
+            author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
+            summary="add intro & move",
+            created_at="2026-12-13T00:00:00Z",
+            content=applied.content,
         ),
     )
     readout = project_readout(doc, doc.latest, sources)
@@ -462,16 +461,13 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
     )
     doc2 = doc.model_copy(
         update={
-            "revisions": (
-                *doc.revisions,
-                TimelineRevision(
-                    number=2,
-                    parent=1,
-                    author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
-                    summary="trim c1",
-                    created_at="2026-12-13T00:01:00Z",
-                    content=trimmed.content,
-                ),
+            "latest": TimelineRevision(
+                number=2,
+                parent=1,
+                author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
+                summary="trim c1",
+                created_at="2026-12-13T00:01:00Z",
+                content=trimmed.content,
             )
         }
     )
@@ -501,16 +497,13 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
     )
     doc3 = doc.model_copy(
         update={
-            "revisions": (
-                *doc.revisions,
-                TimelineRevision(
-                    number=2,
-                    parent=1,
-                    author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
-                    summary="del c1",
-                    created_at="2026-12-13T00:01:00Z",
-                    content=deleted_clip.content,
-                ),
+            "latest": TimelineRevision(
+                number=2,
+                parent=1,
+                author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
+                summary="del c1",
+                created_at="2026-12-13T00:01:00Z",
+                content=deleted_clip.content,
             )
         }
     )
@@ -631,16 +624,14 @@ async def test_delivery_gate_rejects_past_end_bgm_and_enforces_audit_even_with_a
         created_at="2026-12-13T00:00:00Z",
         next_clip_number=2,
         next_bgm_number=2,
-        revisions=(
-            TimelineRevision(
-                number=1,
-                author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
-                summary="past end bgm",
-                created_at="2026-12-13T00:00:00Z",
-                content=EditTimelineContent(
-                    clips=(EditClip(id="c1", unit_id="E1U1", source_volume=1.0),),
-                    bgm=(BgmClip(id="b1", bgm_id=track.id, start_us=20_000_000, in_us=0, out_us=3_000_000),),
-                ),
+        latest=TimelineRevision(
+            number=1,
+            author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
+            summary="past end bgm",
+            created_at="2026-12-13T00:00:00Z",
+            content=EditTimelineContent(
+                clips=(EditClip(id="c1", unit_id="E1U1", source_volume=1.0, trim=ClipTrim(in_us=0, out_us=5_000_000, basis_version=1)),),
+                bgm=(BgmClip(id="b1", bgm_id=track.id, start_us=20_000_000, in_us=0, out_us=3_000_000),),
             ),
         ),
     )
@@ -686,3 +677,85 @@ async def test_delivery_gate_rejects_past_end_bgm_and_enforces_audit_even_with_a
         catalog_root=shared_root,
     )
     assert any(f.code == "bgm_digest_mismatch" for f in findings)
+
+
+@pytest.mark.parametrize("version", [22, 23])
+def test_reference_project_preserves_segment_board_and_intro_history(tmp_path: Path, version: int) -> None:
+    from lib.artifacts.sqlite_history import SQLiteHistory
+    from lib.edit_timeline.operations import SplitClip, restore_changes
+    from lib.project.project_migrations.runner import run_project_migrations
+    from lib.project.revision_store import RevisionStore
+
+    root = tmp_path / "demo"
+    root.mkdir()
+    SQLiteHistory(root).create({})
+    project = {
+        "schema_version": version,
+        "generation_mode": "reference_video",
+        "content_mode": "drama",
+        "grid_storyboard": True,
+        "episodes": [],
+    }
+    (root / "project.json").write_text(json.dumps(project))
+    path = root / "edit_timelines/episode_1/tl-11223344.json"
+    path.parent.mkdir(parents=True)
+    created = "2026-12-13T00:00:00Z"
+    clip = {
+        "id": "c1",
+        "unit_id": "E1U1",
+        "source_volume": 1.0,
+        "trim": {"in_us": 0, "out_us": 5000000, "basis_version": 1},
+    }
+    intro = {
+        "id": "o1",
+        "character": "张远",
+        "title": "张远",
+        "clip_id": "c1",
+        "source_start_us": 2000000,
+        "duration_us": 1500000,
+    }
+    revision = {
+        "number": 1,
+        "author": {"kind": "arcreel_agent", "user_id": "default"},
+        "summary": "intro",
+        "created_at": created,
+        "content": {"clips": [clip], "overlays": [intro]},
+    }
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "id": path.stem,
+                "episode": 1,
+                "name": "ep1",
+                "created_at": created,
+                "next_clip_number": 2,
+                "next_bgm_number": 1,
+                "next_overlay_number": 2,
+                "revisions": [revision, {**revision, "number": 2, "parent": 1, "summary": "revised"}],
+            }
+        )
+    )
+    assert run_project_migrations(tmp_path).migrated == ["demo"]
+    assert json.loads((root / "project.json").read_text())["grid_storyboard"] is True
+    assert run_project_migrations(tmp_path).skipped == ["demo"]
+    doc = EditTimelineDocument.model_validate_json(path.read_bytes())
+    assert doc.next_overlay_number == 2
+    assert RevisionStore(root, "timeline", doc.id).read(1).content["overlays"][0]["title"] == "张远"
+    content = doc.latest.content
+    assert content.overlays[0].clip_id == "c1"
+    split = apply_operations(
+        content,
+        2,
+        [SplitClip(op="split", clip="c1", source_at=1.0)],
+        EpisodeSources(
+            script=EpisodeScriptUnits(episode=1, kind="video_units", units=()),
+            media={"E1U1": UnitMedia(video_version=1, video_duration_us=5_000_000, narration_duration_us=None)},
+            bgm={},
+            tts_narration=False,
+        ),
+        next_bgm_number=1,
+        next_overlay_number=2,
+    )
+    assert split.content.overlays[0].clip_id == "c2"
+    assert "o1" in restore_changes(split.content, content)[0]

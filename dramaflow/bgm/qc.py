@@ -309,10 +309,9 @@ async def check_drama_final_cut_requirements(
 
     project = await asyncio.to_thread(projects.load_project, project_name)
     project_dir = await asyncio.to_thread(projects.get_project_path, project_name)
-    document = await asyncio.to_thread(lambda: EditTimelineStore(projects, project_name).find(timeline_id))
-    target = document.revision(revision)
-    if target is None:
-        return
+    store = await asyncio.to_thread(EditTimelineStore, projects, project_name)
+    document = await asyncio.to_thread(store.find, timeline_id)
+    target = await asyncio.to_thread(store.read_revision, document, revision)
 
     if timeline_duration_seconds is not None and timeline_duration_seconds > 0:
         duration_us = round(timeline_duration_seconds * 1_000_000)

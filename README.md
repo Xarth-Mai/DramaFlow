@@ -2,7 +2,7 @@
 
 DramaFlow 是 ArcReel 增强版的唯一下游研发主仓库，采用「ArcReel 官方固定版本源码 + DramaFlow 独立增强包 + 最小必要补丁集」架构，不再长期同步维护完整定制 Fork
 
-- 上游版本锁定：[upstream.lock](upstream.lock)（当前固定 `ArcReel/ArcReel` `429caaf6f4344ca5b02b0a6505ba01d434cb9790`）
+- 上游版本锁定：[upstream.lock](upstream.lock)（当前固定 `ArcReel/ArcReel` `4dbdbc1ac9e2030d781b037d50b6966b4c4ab7b4`）
 - 独立 Python 增强包：`dramaflow/`（`auth`、`providers`、`director`、`speech`、`bgm`、`management`）
 - 独立影视制作 Skills：`skills/`（`dramaflow-directing`、`dramaflow-h3-production`、`dramaflow-bgm-scoring`、`dramaflow-delivery-qc`，装配进上游 `agent_runtime_profile/.agents/skills/` 由原生 `profile_manifest` 自动物化）
 - 最小必要模板覆写与预设：`prompts/`、[drama_short.json](presets/drama_short.json)

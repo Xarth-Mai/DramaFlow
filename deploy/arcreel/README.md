@@ -22,6 +22,8 @@ python3 scripts/arcreel_build.py upstream-check --commit <candidate_sha>
 
 ## 回滚与数据库兼容性
 
+从 `429caaf6f434` 升级到 `4dbdbc1ac9e2` 时，项目已为 v23 也可能包含 v1 时间线。新版会将内嵌修订拆入历史存储，主文件保留最新修订。先在副本验证旧修订、人物介绍和整段故事板开关，检查迁移报告的 `timeline_range_unknown`，无法还原入出点的片段需重新确认。回滚时恢复升级前配套的项目目录、历史存储和数据库快照
+
 原 `arcreel-native.service`、旧镜像（如 `localhost/dramaflow-arcreel:d5df21b`）及其数据快照保留供回滚。由于新架构引入 Alembic 合流迁移 `d8f1c3a4b9e2`（合流上游 `b44a905102ad` 与下游 `bc5f7e290a41`），新增 `agent_session_inputs` 表与 `batches.origin_input_command` 列，且历史项目目录在首次读取时由 v22 迁移至 v23，不可逆迁移禁止仅切回旧镜像。回滚必须先停止容器，保全切换后新增内容，恢复发布前一致的数据库与项目目录快照，再启动旧镜像并核对服务健康与任务状态。只有一个实例可以写生产数据。发布后核验健康提交号、原生工作流、MCP 和 Agent 运行时
 
 ## 上线通知

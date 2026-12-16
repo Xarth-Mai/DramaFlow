@@ -71,7 +71,7 @@ index 50f550d..8759058 100644
          item: Mapping[str, Any],
          skeleton_kind: str,
 diff --git a/lib/artifacts/planner_media.py b/lib/artifacts/planner_media.py
-index 0baeaf2..18cf036 100644
+index 0baa19f..4485646 100644
 --- a/lib/artifacts/planner_media.py
 +++ b/lib/artifacts/planner_media.py
 @@ -66,12 +66,14 @@ from lib.speech.speech_composition import (
@@ -118,7 +118,7 @@ index 0baeaf2..18cf036 100644
          )
  
      def _plan_final_cut(self, key: ArtifactKey) -> None:
-@@ -661,7 +663,13 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+@@ -667,7 +669,13 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
          if (variant == USE_TTS) != (audio_pair is not None):
              return None
          frozen_audio, current_audio = audio_pair if audio_pair is not None else (None, None)
@@ -133,7 +133,7 @@ index 0baeaf2..18cf036 100644
          raw_audio_enabled = presentation.get("video")
          provider_audio_enabled = (
              raw_audio_enabled.get("audio_enabled") if isinstance(raw_audio_enabled, Mapping) else None
-@@ -670,6 +678,17 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+@@ -676,6 +684,17 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
              return None
          if frozen_video.evidence.basis.kind == UPLOADED_VIDEO_BASIS_KIND and provider_audio_enabled is not True:
              return None
@@ -151,7 +151,7 @@ index 0baeaf2..18cf036 100644
          try:
              frozen = materialize_speech_presentation(
                  frozen_preparation,
-@@ -677,7 +696,9 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+@@ -683,7 +702,9 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
                  video=frozen_video,
                  narration_audio=frozen_audio,
                  provider_audio_enabled=provider_audio_enabled,
@@ -162,7 +162,7 @@ index 0baeaf2..18cf036 100644
              )
          except TypeError, ValueError:
              return None
-@@ -708,7 +729,6 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+@@ -714,7 +735,6 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
  
          current_subtitle: ArtifactBasis | None = None
          current_presentation: ArtifactBasis | None = None
@@ -170,7 +170,7 @@ index 0baeaf2..18cf036 100644
          if admission.allowed:
              try:
                  current = materialize_speech_presentation(
-@@ -717,6 +737,7 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+@@ -723,6 +743,7 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
                      video=current_video,
                      narration_audio=current_audio,
                      provider_audio_enabled=provider_audio_enabled,
@@ -178,7 +178,7 @@ index 0baeaf2..18cf036 100644
                  )
              except TypeError, ValueError:
                  pass
-@@ -873,7 +894,7 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+@@ -879,7 +900,7 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
              text = cue.get("text")
              speaker = cue.get("speaker")
              if owner == "narrator":
@@ -187,7 +187,7 @@ index 0baeaf2..18cf036 100644
                      return None
                  speaker_required = False
              elif owner == "character":
-@@ -889,6 +910,7 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
+@@ -895,6 +916,7 @@ class MediaAndPresentationPlannerMixin(AssetAndGridPlannerMixin):
                      text=text,
                      speaker=cast(str | None, speaker),
                      speaker_required=speaker_required,
@@ -228,7 +228,7 @@ index 1ce3cb9..57ebd7b 100644
          value = _parse_bool(raw) if raw else self._DEFAULT_VIDEO_GENERATE_AUDIO
  
 diff --git a/lib/generation/media_generator.py b/lib/generation/media_generator.py
-index d8b977d..7b1e65e 100644
+index 0a7b647..a11f780 100644
 --- a/lib/generation/media_generator.py
 +++ b/lib/generation/media_generator.py
 @@ -705,11 +705,11 @@ class MediaGenerator:
@@ -263,7 +263,7 @@ index d8b977d..7b1e65e 100644
                              step = landed + 1
                              continue
                          raise ReferencePayloadFloorError() from e
-@@ -825,6 +828,7 @@ class MediaGenerator:
+@@ -823,6 +826,7 @@ class MediaGenerator:
          task_id: str | None = None,
          commit_formal_output: Callable[[Path, Path, Mapping[str, Any]], int] | None = None,
          before_submit: Callable[[], Awaitable[None]] | None = None,
@@ -271,7 +271,7 @@ index d8b977d..7b1e65e 100644
          quality: str | None = None,
          reference_sources: Mapping[str, Path] | None = None,
          frozen_images: Mapping[Path, FrozenImageDescriptor] | None = None,
-@@ -851,6 +855,8 @@ class MediaGenerator:
+@@ -849,6 +853,8 @@ class MediaGenerator:
  
          if formal_output and commit_formal_output is None:
              raise ValueError("formal image output requires an artifact commit callback")
@@ -280,7 +280,7 @@ index d8b977d..7b1e65e 100644
          output_path, staged_output_path, backend_output_path = await run_sync_transaction(
              self._prepare_image_target_sync,
              resource_type=resource_type,
-@@ -971,6 +977,8 @@ class MediaGenerator:
+@@ -969,6 +975,8 @@ class MediaGenerator:
                  )
              else:
                  assert commit_formal_output is not None
@@ -289,7 +289,7 @@ index d8b977d..7b1e65e 100644
                  new_version = await run_noninterruptible_sync(
                      _commit_formal_image_output,
                      commit_formal_output,
-@@ -993,6 +1001,7 @@ class MediaGenerator:
+@@ -991,6 +999,7 @@ class MediaGenerator:
          before_commit: Callable[[Path], Awaitable[None]] | None = None,
          commit_staged: Callable[[Path, Path], int | PaidVersionCommit] | None = None,
          target_resource: tuple[str, str] | None = None,
@@ -297,7 +297,7 @@ index d8b977d..7b1e65e 100644
          **version_metadata,
      ) -> tuple[Path, int]:
          """
-@@ -1036,7 +1045,9 @@ class MediaGenerator:
+@@ -1034,7 +1043,9 @@ class MediaGenerator:
                  purpose=CallPurpose.GENERATION_TASK,
                  inputs=_ledger_inputs(
                      voice=voice,
@@ -308,7 +308,7 @@ index d8b977d..7b1e65e 100644
                  ),
              ) as call:
                  request = AudioSynthesisRequest(
-@@ -1045,6 +1056,7 @@ class MediaGenerator:
+@@ -1043,6 +1054,7 @@ class MediaGenerator:
                      voice=voice,
                      language_type=language_type,
                      speed=speed,
@@ -316,7 +316,7 @@ index d8b977d..7b1e65e 100644
                  )
                  if before_submit is not None:
                      await before_submit()
-@@ -1052,6 +1064,8 @@ class MediaGenerator:
+@@ -1050,6 +1062,8 @@ class MediaGenerator:
                  if not await run_noninterruptible_sync(staged_path.is_file):
                      raise RuntimeError("audio backend completed without a regular output file")
                  call.success(result)
@@ -326,11 +326,11 @@ index d8b977d..7b1e65e 100644
              await self._trash_if_target_deleted(
                  resource_type=resource_type,
 diff --git a/lib/project/asset_operations.py b/lib/project/asset_operations.py
-index 37ae1f6..c9622f6 100644
+index 487418d..711ff05 100644
 --- a/lib/project/asset_operations.py
 +++ b/lib/project/asset_operations.py
-@@ -55,7 +55,7 @@ from lib.project.project_change_hints import emit_project_change_batch, emit_pro
- from lib.project.project_migration_failure import assert_project_dir_schema_compatible
+@@ -54,7 +54,7 @@ from lib.project.asset_types import (
+ from lib.project.project_change_hints import emit_project_change_batch, emit_project_change_hint
  from lib.project.script_store import ProjectScriptStore
  from lib.references.reference_catalog import derivative_reference
 -from lib.speech.audio_utils import resolve_audio_ref_path, resolve_stale_reference_audio
@@ -338,7 +338,7 @@ index 37ae1f6..c9622f6 100644
  
  if TYPE_CHECKING:
      from lib.project.asset_merge import AssetMergeReport
-@@ -1323,6 +1323,7 @@ class ProjectAssetOperations(ProjectScriptStore):
+@@ -1307,6 +1307,7 @@ class ProjectAssetOperations(ProjectScriptStore):
          if key is None:
              raise KeyError(f"角色 '{char_name}' 不存在")
          project["characters"][key]["reference_audio"] = ref_path
@@ -367,7 +367,7 @@ index 1c0399d..6f70cc6 100644
          agent_editable_extra_fields=("voice_style", ALIASES_FIELD),
          supports_derivatives=True,
 diff --git a/lib/speech/audio_utils.py b/lib/speech/audio_utils.py
-index 2262f87..7ca74c0 100644
+index 56ffdb9..8450d74 100644
 --- a/lib/speech/audio_utils.py
 +++ b/lib/speech/audio_utils.py
 @@ -3,12 +3,15 @@
@@ -1061,7 +1061,7 @@ index 5910e43..f0243f4 100644
                  with project_change_source("webui"):
                      result = manager.update_asset_entry(asset_type, project_name, entry_name, _mutate)
 diff --git a/server/routers/generation/generate.py b/server/routers/generation/generate.py
-index 8f03a07..1b2a74f 100644
+index 2566c62..5b8ee53 100644
 --- a/server/routers/generation/generate.py
 +++ b/server/routers/generation/generate.py
 @@ -11,6 +11,7 @@
@@ -1072,7 +1072,7 @@ index 8f03a07..1b2a74f 100644
  
  from fastapi import APIRouter, HTTPException
  from pydantic import BaseModel, ConfigDict, Field
-@@ -55,9 +56,10 @@ from lib.script.storyboard_sequence import (
+@@ -56,9 +57,10 @@ from lib.script.storyboard_sequence import (
      find_storyboard_item,
      get_storyboard_items,
  )
@@ -1085,7 +1085,7 @@ index 8f03a07..1b2a74f 100644
  from lib.video_runtime.resolution import read_video_request_facts
  from server.http.auth import CurrentUser
  from server.http.i18n import Translator
-@@ -120,7 +122,8 @@ class GenerateTtsRequest(BaseModel):
+@@ -121,7 +123,8 @@ class GenerateTtsRequest(BaseModel):
  
  class GenerateVoiceSampleRequest(BaseModel):
      text: str
@@ -1095,7 +1095,7 @@ index 8f03a07..1b2a74f 100644
  
  
  class ConfirmVoiceSampleRequest(BaseModel):
-@@ -351,24 +354,36 @@ async def _require_audio_provider_configured(project: dict) -> str:
+@@ -353,24 +356,36 @@ async def _require_audio_provider_configured(project: dict) -> str:
      return resolved.provider_id
  
  
@@ -1136,7 +1136,7 @@ index 8f03a07..1b2a74f 100644
      )
      spec.advisory_provider_id = settings.provider_id
      return spec
-@@ -384,7 +399,7 @@ async def generate_tts(
+@@ -386,7 +401,7 @@ async def generate_tts(
  ):
      """显式提交一个 narrator-owned unit 的旁白配音任务。"""
  
@@ -1145,7 +1145,7 @@ index 8f03a07..1b2a74f 100644
          pm_local = get_project_manager()
          _project = pm_local.load_project(project_name)
          script = pm_local.load_script(project_name, req.script_file)
-@@ -402,17 +417,17 @@ async def generate_tts(
+@@ -404,17 +419,17 @@ async def generate_tts(
              raise HTTPException(status_code=409, detail=admission.to_dict())
          if admission.mode is not SpeechMode.NARRATOR_VOICEOVER or not narration_text:
              raise BadRequestError("tts_not_applicable", segment_id=segment_id)
@@ -1167,7 +1167,7 @@ index 8f03a07..1b2a74f 100644
          provider_id=settings.provider_id,
      )
      return {
-@@ -434,14 +449,15 @@ async def generate_tts_batch(
+@@ -436,14 +451,15 @@ async def generate_tts_batch(
  ):
      """批量提交旁白配音任务：只入队缺少 narration_audio 的 narrator-owned 单元。"""
  
@@ -1186,7 +1186,7 @@ index 8f03a07..1b2a74f 100644
          for item in items:
              admission = admit_script_unit(kind, item)
              if not admission.allowed or admission.mode is not SpeechMode.NARRATOR_VOICEOVER:
-@@ -454,13 +470,14 @@ async def generate_tts_batch(
+@@ -456,13 +472,14 @@ async def generate_tts_batch(
                  ArtifactKey.episode_audio(episode, str(seg_id)),
                  get_generated_assets(item).get("narration_audio"),
              ):
@@ -1206,7 +1206,7 @@ index 8f03a07..1b2a74f 100644
          return {
              "success": True,
              "task_ids": [],
-@@ -469,21 +486,44 @@ async def generate_tts_batch(
+@@ -471,21 +488,44 @@ async def generate_tts_batch(
              "message": _t("tts_batch_none_missing"),
          }
  
@@ -1252,7 +1252,7 @@ index 8f03a07..1b2a74f 100644
          "deduped": bool(task_ids) and all(m.deduped for m in batch.members),
          "message": "\n".join([*messages, *failures]),
      }
-@@ -535,12 +575,17 @@ async def generate_character_voice_sample(
+@@ -537,12 +577,17 @@ async def generate_character_voice_sample(
      """
      text = req.text.strip()
      voice = req.voice.strip()
@@ -1272,7 +1272,7 @@ index 8f03a07..1b2a74f 100644
  
      def _sync() -> tuple[dict, str]:
          pm_local = get_project_manager()
-@@ -554,14 +599,29 @@ async def generate_character_voice_sample(
+@@ -556,14 +601,29 @@ async def generate_character_voice_sample(
          return project, char_name
  
      project, char_name = await asyncio.to_thread(_sync)
@@ -1305,7 +1305,7 @@ index 8f03a07..1b2a74f 100644
      )
      queue = get_generation_queue()
 diff --git a/server/routers/projects/presentations.py b/server/routers/projects/presentations.py
-index 118e96f..fb97846 100644
+index cf0ca09..b834b5e 100644
 --- a/server/routers/projects/presentations.py
 +++ b/server/routers/projects/presentations.py
 @@ -93,4 +93,29 @@ async def get_presentation(
@@ -1339,7 +1339,7 @@ index 118e96f..fb97846 100644
 +
  __all__ = ["get_presentation_bundle_service", "get_presentation_read_model", "router"]
 diff --git a/server/routers/projects/projects.py b/server/routers/projects/projects.py
-index 94f724b..c878499 100644
+index 0492737..8b9c7dd 100644
 --- a/server/routers/projects/projects.py
 +++ b/server/routers/projects/projects.py
 @@ -254,7 +254,7 @@ async def create_project(
@@ -1351,7 +1351,7 @@ index 94f724b..c878499 100644
              if content_mode == "ad":
                  if req.default_duration is not None:
                      raise HTTPException(status_code=400, detail=_t("ad_no_default_duration"))
-@@ -288,20 +288,22 @@ async def create_project(
+@@ -286,19 +286,23 @@ async def create_project(
              extras.update(normalized_reasoning)
              if req.model_settings is not None:
                  extras["model_settings"] = req.model_settings
@@ -1359,7 +1359,8 @@ index 94f724b..c878499 100644
 +            extras["generation_mode"] = req.generation_mode or (
 +                "reference_video" if content_mode == "drama" else "storyboard"
 +            )
-             extras["grid_storyboard"] = req.grid_storyboard
++            if extras["generation_mode"] == "reference_video" and content_mode != "ad":
++                extras["grid_storyboard"] = req.grid_storyboard
              if speech_rate is not None:
                  extras[SPEECH_RATE_FIELD] = speech_rate
              try:
@@ -1378,10 +1379,10 @@ index 94f724b..c878499 100644
                          default_duration=req.default_duration,
                          episode_target_duration=episode_target_duration,
 diff --git a/server/routers/projects/schemas.py b/server/routers/projects/schemas.py
-index 8c3d58c..bd054e1 100644
+index ae36a2e..8f7c343 100644
 --- a/server/routers/projects/schemas.py
 +++ b/server/routers/projects/schemas.py
-@@ -89,16 +89,17 @@ class CreateProjectRequest(BaseModel):
+@@ -90,15 +90,17 @@ class CreateProjectRequest(BaseModel):
      name: str | None = None
      title: str | None = None
      style: str | None = ""
@@ -1394,26 +1395,27 @@ index 8c3d58c..bd054e1 100644
      brief: str | None = None
 -    generation_mode: Literal["storyboard", "reference_video"]
 +    generation_mode: Literal["storyboard", "reference_video"] | None = None
-     grid_storyboard: bool = False
++    grid_storyboard: bool = False
      speech_rate_units_per_second: SpeechRateOverride = None
      style_template_id: str | None = None
 +    voice_design_backend: str | None = None
      video_backend: str | None = None
      video_provider_i2v: str | None = None
      video_provider_r2v: str | None = None
-@@ -149,6 +150,7 @@ class UpdateProjectRequest(BaseModel):
+@@ -148,6 +150,8 @@ class UpdateProjectRequest(BaseModel):
+     default_duration: PatchDuration = Field(default=None, gt=0)
      episode_target_duration: PatchDuration = None
      target_duration: PatchDuration = Field(default=None, gt=0)
-     grid_storyboard: bool | None = None
++    grid_storyboard: bool | None = None
 +    voice_design_backend: str | None = None
      video_backend: str | None = None
      video_provider_i2v: str | None = None
      video_provider_r2v: str | None = None
 diff --git a/server/services/assets/asset_sheets.py b/server/services/assets/asset_sheets.py
-index 0be2c0d..012a540 100644
+index 52de552..580bad7 100644
 --- a/server/services/assets/asset_sheets.py
 +++ b/server/services/assets/asset_sheets.py
-@@ -125,6 +125,26 @@ async def get_asset_sheet_status(
+@@ -133,6 +133,26 @@ async def get_asset_sheet_status(
          for row in scoped_rows:
              row["generating"] = row["unit_id"] in generating
  
@@ -1440,7 +1442,7 @@ index 0be2c0d..012a540 100644
          summary = AssetSheetStatusSummary(
              total=len(scoped_rows),
              current=sum(1 for r in scoped_rows if r["status"] == "current"),
-@@ -135,7 +155,13 @@ async def get_asset_sheet_status(
+@@ -143,7 +163,13 @@ async def get_asset_sheet_status(
              description_missing=sum(1 for r in scoped_rows if r["description_missing"]),
          )
          returned_rows = (
@@ -1795,7 +1797,7 @@ index 309dcea..3edd6e5 100644
                  unit_id=state.unit_id,
                  source=caller.source,
 diff --git a/server/services/presentation/presentation_read_model.py b/server/services/presentation/presentation_read_model.py
-index c6ec892..eb2f5d8 100644
+index 19ecd59..793d750 100644
 --- a/server/services/presentation/presentation_read_model.py
 +++ b/server/services/presentation/presentation_read_model.py
 @@ -1,6 +1,7 @@
@@ -1812,9 +1814,9 @@ index c6ec892..eb2f5d8 100644
  from lib.artifacts.artifact_version_provenance import is_uploaded_video_version, uploaded_video_version_basis
 +from lib.artifacts.media_artifact_currency import build_current_audio_artifact_basis
  from lib.artifacts.version_manager import UnmanagedSnapshotPathError, VersionManager
+ from lib.artifacts.version_media import version_media
  from lib.generation.generation_admission import generation_admission_lock
- from lib.infra.async_thread import run_sync_transaction
-@@ -28,24 +30,30 @@ from lib.speech.audio_utils import probe_existing_media_duration_seconds, probe_
+@@ -28,24 +30,30 @@ from lib.script.script_editor import resolve_items
  from lib.speech.narration_delivery import (
      POST_PRODUCTION,
      USE_TTS,
@@ -1847,7 +1849,7 @@ index c6ec892..eb2f5d8 100644
  DurationProbe = Callable[[Path], Awaitable[float | None]]
  ContentDigest = Callable[[Path], str]
  
-@@ -137,6 +145,7 @@ class PresentationReadModelService:
+@@ -134,6 +142,7 @@ class PresentationReadModelService:
          variant: RenditionVariant,
          video_version: int | None = None,
          audio_version: int | None = None,
@@ -1855,7 +1857,7 @@ index c6ec892..eb2f5d8 100644
      ) -> MaterializedPresentation:
          for attempt in range(2):
              async with generation_admission_lock(
-@@ -152,6 +161,7 @@ class PresentationReadModelService:
+@@ -149,6 +158,7 @@ class PresentationReadModelService:
                          variant=variant,
                          video_version=video_version,
                          audio_version=audio_version,
@@ -1863,7 +1865,7 @@ index c6ec892..eb2f5d8 100644
                      )
                  except _PresentationSelectionChanged:
                      if attempt > 0:
-@@ -170,6 +180,7 @@ class PresentationReadModelService:
+@@ -167,6 +177,7 @@ class PresentationReadModelService:
          video_version: int | None = None,
          audio_version: int | None = None,
          episode_snapshot: _EpisodeSnapshot | None = None,
@@ -1871,7 +1873,7 @@ index c6ec892..eb2f5d8 100644
      ) -> MaterializedPresentation:
          if resource_type not in {"videos", "reference_videos"}:
              raise PresentationUnavailableError(f"unsupported presentation resource type: {resource_type!r}")
-@@ -243,10 +254,15 @@ class PresentationReadModelService:
+@@ -240,10 +251,15 @@ class PresentationReadModelService:
                  raise PresentationUnavailableError("narration audio lacks typed presentation provenance")
              if selected_audio.target.episode != selected_video.target.episode:
                  raise PresentationUnavailableError("video and narration audio belong to different episodes")
@@ -1890,7 +1892,7 @@ index c6ec892..eb2f5d8 100644
              audio_content_digest = await asyncio.to_thread(
                  self._require_current_manifest_selection,
                  project_path=project_path,
-@@ -262,13 +278,46 @@ class PresentationReadModelService:
+@@ -259,13 +275,46 @@ class PresentationReadModelService:
              )
  
          try:
@@ -1944,7 +1946,7 @@ index c6ec892..eb2f5d8 100644
          except (TypeError, ValueError) as exc:
              raise PresentationUnavailableError("selected media cannot form the requested presentation") from exc
          result = MaterializedPresentation(
-@@ -592,17 +641,6 @@ class PresentationReadModelService:
+@@ -589,17 +638,6 @@ class PresentationReadModelService:
          )
          return "current" if current == selected.target.basis else "stale"
  
@@ -1962,14 +1964,14 @@ index c6ec892..eb2f5d8 100644
      async def _materialize_media(
          self,
          selected: _SelectedVersion,
-@@ -816,4 +854,5 @@ __all__ = [
+@@ -819,4 +857,5 @@ __all__ = [
      "PresentationUnavailableError",
      "is_presentation_version_available",
      "presentation_artifact_paths",
 +    "schedule_unit_subtitle_alignment",
  ]
 diff --git a/server/services/project/project_settings_patch.py b/server/services/project/project_settings_patch.py
-index ce17920..c33bd7a 100644
+index 65834f7..7683674 100644
 --- a/server/services/project/project_settings_patch.py
 +++ b/server/services/project/project_settings_patch.py
 @@ -44,6 +44,7 @@ from lib.speech.speech_rate import (
@@ -1988,7 +1990,7 @@ index ce17920..c33bd7a 100644
      "video_backend",
      "video_provider_i2v",
      "video_provider_r2v",
-@@ -306,6 +308,11 @@ def apply_project_settings_patch_sync(
+@@ -305,6 +307,11 @@ def apply_project_settings_patch_sync(
                  value = patch[field]
                  if value:
                      validate_backend_value(value, field)
@@ -2000,6 +2002,16 @@ index ce17920..c33bd7a 100644
                      project[field] = value
                  else:
                      project.pop(field, None)
+@@ -324,6 +331,9 @@ def apply_project_settings_patch_sync(
+         if fields & PROJECT_TEXT_VALIDATION_FIELDS:
+             bridge.run(_validate_project_text_reasoning(project))
+
++        if "grid_storyboard" in fields and not is_ad and project.get("generation_mode") == "reference_video":
++            project["grid_storyboard"] = bool(patch["grid_storyboard"])
++
+         if "video_generate_audio" in fields:
+             if patch["video_generate_audio"] is None:
+                 project.pop("video_generate_audio", None)
 diff --git a/server/services/tasks/generation_context.py b/server/services/tasks/generation_context.py
 index a3b6ba4..e057f15 100644
 --- a/server/services/tasks/generation_context.py
@@ -2030,10 +2042,10 @@ index a3b6ba4..e057f15 100644
              audio_result = AudioLaneResult(
                  provider_model=ProviderModel(audio_target.provider_id, audio_target.model_id),
 diff --git a/server/services/tasks/generation_tasks.py b/server/services/tasks/generation_tasks.py
-index d928046..527dfa4 100644
+index f20f730..f643c7b 100644
 --- a/server/services/tasks/generation_tasks.py
 +++ b/server/services/tasks/generation_tasks.py
-@@ -119,20 +119,22 @@ from lib.speech.audio_utils import (
+@@ -122,20 +122,22 @@ from lib.speech.audio_utils import (
      probe_audio_duration_seconds,
      probe_existing_audio_duration_seconds,
  )
@@ -2058,7 +2070,7 @@ index d928046..527dfa4 100644
  from server.services.admission.reference_admission import input_refusal_error
  from server.services.currency.video_artifact_currency import (
      VideoArtifactCommitter,
-@@ -573,57 +575,60 @@ async def execute_tts_task(
+@@ -545,57 +547,60 @@ async def execute_tts_task(
  ) -> dict[str, Any]:
      """为一个 narrator-owned script unit 合成独立旁白配音。"""
      script_file = payload.get("script_file")
@@ -2164,7 +2176,7 @@ index d928046..527dfa4 100644
  
      (
          project,
-@@ -633,16 +638,19 @@ async def execute_tts_task(
+@@ -605,16 +610,19 @@ async def execute_tts_task(
          episode,
          reference_video_route,
          formal_input_claims,
@@ -2189,7 +2201,7 @@ index d928046..527dfa4 100644
      )
      voice = settings.voice
      speed = settings.speed
-@@ -658,9 +666,14 @@ async def execute_tts_task(
+@@ -630,9 +638,14 @@ async def execute_tts_task(
          raise NarrationConfigError("narration_tts_model_invalid")
      generator = ctx.generator
      parent_version = await asyncio.to_thread(generator.versions.get_current_version, "audio", resource_id)
@@ -2206,7 +2218,7 @@ index d928046..527dfa4 100644
      )
  
      audio_rel = resource_relative_path("audio", resource_id)
-@@ -923,14 +936,28 @@ async def execute_character_voice_sample_task(
+@@ -898,14 +911,28 @@ async def execute_character_voice_sample_task(
      character_name = validate_asset_name(resource_id)
      text = payload.get("prompt")
      voice = payload.get("voice")
@@ -2236,7 +2248,7 @@ index d928046..527dfa4 100644
      if resolve_asset_key(project.get("characters"), character_name) is None:
          raise ValueError(f"character not found: {character_name}")
      ctx = await resolve_generation_context(
-@@ -938,37 +965,59 @@ async def execute_character_voice_sample_task(
+@@ -913,37 +940,59 @@ async def execute_character_voice_sample_task(
          payload,
          project=project,
          user_id=user_id,
@@ -2309,7 +2321,7 @@ index d928046..527dfa4 100644
  
      return {
          "version": version,
-@@ -976,7 +1025,7 @@ async def execute_character_voice_sample_task(
+@@ -951,7 +1000,7 @@ async def execute_character_voice_sample_task(
          "resource_type": "audio",
          "resource_id": sample_id,
          "character_name": character_name,
@@ -2318,7 +2330,7 @@ index d928046..527dfa4 100644
          "duration_seconds": duration,
      }
  
-@@ -1935,4 +1984,13 @@ async def execute_generation_task(task: dict[str, Any], *, claimed_provider_id:
+@@ -1914,4 +1963,13 @@ async def execute_generation_task(task: dict[str, Any], *, claimed_provider_id:
              resource_id=resource_id,
              payload=payload,
          )

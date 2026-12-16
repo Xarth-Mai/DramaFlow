@@ -11,7 +11,7 @@ index 60fe0d0..422ff6c 100644
      @property
      def gain(self) -> float:
 diff --git a/lib/bgm/service.py b/lib/bgm/service.py
-index 323ac78..c4480c5 100644
+index 2bd56fc..32f452a 100644
 --- a/lib/bgm/service.py
 +++ b/lib/bgm/service.py
 @@ -6,7 +6,9 @@
@@ -44,7 +44,7 @@ index 323ac78..c4480c5 100644
  
  
 @@ -125,6 +132,144 @@ class BgmLibraryService:
-             await asyncio.to_thread(staged.unlink, missing_ok=True)  # hard-delete: temp -- 上传暂存文件
+             await asyncio.to_thread(staged.unlink, missing_ok=True)
          return track
  
 +    async def register_shared(
@@ -189,10 +189,10 @@ index 323ac78..c4480c5 100644
          try:
              probe = await probe_media(path, spawn=self._spawn)
 diff --git a/lib/edit_timeline/store.py b/lib/edit_timeline/store.py
-index 1f4e5fd..87bc561 100644
+index c473b03..904f9ae 100644
 --- a/lib/edit_timeline/store.py
 +++ b/lib/edit_timeline/store.py
-@@ -180,13 +180,20 @@ def read_timeline_document(
+@@ -273,13 +273,20 @@ def read_timeline_document(
      if not is_timeline_id(timeline_id):
          return None
      path = project_dir / EDIT_TIMELINES_DIRNAME / f"episode_{episode}" / f"{timeline_id}.json"
@@ -221,7 +221,7 @@ index 1f4e5fd..87bc561 100644
  
  __all__ = [
 diff --git a/lib/final_cut/ffmpeg_render.py b/lib/final_cut/ffmpeg_render.py
-index 593a39e..becd2bb 100644
+index 598b54e..e4678c9 100644
 --- a/lib/final_cut/ffmpeg_render.py
 +++ b/lib/final_cut/ffmpeg_render.py
 @@ -19,6 +19,7 @@ from dataclasses import dataclass
@@ -249,7 +249,7 @@ index 593a39e..becd2bb 100644
  
  ACCEPTANCE_TOLERANCE_SECONDS = 0.1
  """验收时音视频流时长与剪辑时间线时长之间允许的最大偏差。"""
-@@ -217,16 +224,22 @@ def audio_mix_args(
+@@ -216,16 +223,22 @@ def audio_mix_args(
      *,
      narrations: Sequence[NarrationInput] = (),
      bgm: Sequence[BgmInput] = (),
@@ -272,11 +272,11 @@ index 593a39e..becd2bb 100644
 -        index = len(labels)
 +        index = next_index
 +        next_index += 1
-         inputs += ["-ss", _seconds(planned.clip.source_in_us), *local_file_input(planned.clip.video_path)]
+         inputs += ["-ss", _seconds(planned.clip.source_in_us), *local_file_input(Path(planned.clip.video_path))]
          chains.append(
              f"[{index}:a:0]aresample={AUDIO_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,"
-@@ -234,24 +247,68 @@ def audio_mix_args(
-             f"volume={planned.clip.source_volume:.4f},"
+@@ -233,24 +246,68 @@ def audio_mix_args(
+             f"volume={planned.clip.volume:.4f},"
              f"adelay=delays={_samples(planned.start_frame, fps)}S:all=1[a{index}]"
          )
 -        labels.append(f"[a{index}]")
@@ -350,7 +350,7 @@ index 593a39e..becd2bb 100644
          chains.append(
              f"{''.join(labels)}amix=inputs={len(labels)}:duration=first:normalize=0:dropout_transition=0,"
              # 只压超限的峰：关闭自动电平，补偿前视延迟以免整条音轨后移。
-@@ -341,17 +398,23 @@ async def render_plan_to_file(
+@@ -340,17 +397,23 @@ async def render_plan_to_file(
      narrations: Sequence[NarrationInput] = (),
      bgm: Sequence[BgmInput] = (),
      subtitles: Sequence[BurnedSubtitle] | None = None,
@@ -378,7 +378,7 @@ index 593a39e..becd2bb 100644
      segment_files: list[Path] = []
      for index, segment in enumerate(plan.segments):
          segment_file = workspace / f"segment_{index:04d}.mp4"
-@@ -366,7 +429,9 @@ async def render_plan_to_file(
+@@ -365,7 +428,9 @@ async def render_plan_to_file(
          segment_files.append(segment_file)
      audio_file = workspace / "audio.m4a"
      await _run(
@@ -390,7 +390,7 @@ index 593a39e..becd2bb 100644
          grace=deadlines.grace,
          spawn=spawn,
 diff --git a/server/agent_toolset/edit_timelines.py b/server/agent_toolset/edit_timelines.py
-index ce04fc9..5013595 100644
+index d805928..0e1e2b6 100644
 --- a/server/agent_toolset/edit_timelines.py
 +++ b/server/agent_toolset/edit_timelines.py
 @@ -1,5 +1,6 @@
@@ -399,8 +399,17 @@ index ce04fc9..5013595 100644
 +from dramaflow.bgm.tools import SHARED_BGM_TOOLS
  from server.agent_toolset.declaration import BLOCKED, ToolDeclaration, ToolRisk
  from server.services.presentation.edit_timelines import (
-     CreateTimelineRequest,
-@@ -84,10 +85,11 @@ EDIT_TIMELINE = ToolDeclaration(
+     CopyTimelineRequest,
+@@ -27,7 +28,7 @@ GET_TIMELINE = ToolDeclaration(
+     name="get_timeline",
+     risk=ToolRisk.READ_ONLY,
+     description=(
+-        "只读查询剪辑时间线信息：view=list 列出时间线（可按 episode 筛选）、view=detail 读取指定或最新修订完整 clips（subtitles[] 只列当前可见字幕的 index / source / text，裁切后 index 沿用镜头内从 0 起的原序号）/ subtitle_overrides（含失效改字）/ bgm / issues 与 revision、"
++        "只读查询剪辑时间线信息：view=list 列出时间线（可按 episode 筛选）、view=detail 读取指定或最新修订完整 clips（subtitles[] 只列当前可见字幕的 index / source / text，裁切后 index 沿用镜头内从 0 起的原序号）/ subtitle_overrides（含失效改字）/ bgm / overlays / issues 与 revision、"
+         "view=revisions 查看修订历史、view=bgm 列出项目已上传 BGM。"
+     ),
+     request_model=GetTimelineRequest,
+@@ -97,10 +98,11 @@ EDIT_TIMELINE = ToolDeclaration(
      name="edit_timeline",
      risk=ToolRisk.DESTRUCTIVE,
      request_risk=lambda req: ToolRisk.highest(
@@ -409,12 +418,12 @@ index ce04fc9..5013595 100644
 +        for item in req.operations
      ),
      description=(
--        "按 base_revision 原子执行一批片段/BGM 操作（insert/delete/move/set_trim/set_volume/set_hold/set_reason/set_transition/place_narration 及 *_bgm），"
-+        "按 base_revision 原子执行一批片段/BGM/人物介绍浮层操作（insert/delete/move/set_trim/set_volume/set_hold/set_reason/set_transition/place_narration 及 *_bgm、*_overlay），"
-         "提交为新修订。任一操作非法整批不落盘并返回 operation_invalid（带 operation_index 与 allowed）；冲突时返回 revision_conflict，请用 get_timeline(view=detail) 重读。"
-     ),
-     request_model=EditTimelineRequest,
-@@ -104,6 +106,7 @@ EDIT_TIMELINE_TOOLS = (
+-        "按 base_revision 原子执行一批片段/BGM/字幕操作（insert/split/delete/move/set_trim/set_volume/set_hold/set_transition/place_narration、*_bgm 与 set_subtitle），"
++        "按 base_revision 原子执行一批片段/BGM/人物介绍浮层/字幕操作（insert/split/delete/move/set_trim/set_volume/set_hold/set_transition/place_narration、*_bgm、*_overlay 与 set_subtitle），"
+         "提交为新修订。split 按源素材秒数 source_at 分割 clip，后段继承字幕改字，普通 insert 不继承。"
+         "撤销失效改字时按 subtitle_overrides 的 clip、index、source 提交 set_subtitle，text 传 null。"
+         "任一操作非法整批不落盘并返回 operation_invalid（带 operation_index 与 allowed）；只接受最新基线，revision_conflict 时用 get_timeline(view=detail) 重读，再重新规划整批操作。"
+@@ -120,6 +122,7 @@ EDIT_TIMELINE_TOOLS = (
      RESTORE_TIMELINE_REVISION,
      DELETE_TIMELINE,
      EDIT_TIMELINE,

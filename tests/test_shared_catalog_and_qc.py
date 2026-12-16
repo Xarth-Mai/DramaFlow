@@ -9,10 +9,11 @@ import pytest
 from dramaflow.bgm.qc import audit_timeline_bgm
 from dramaflow.bgm.shared_catalog import load_shared_bgm_catalog, search_shared_bgm
 from lib.bgm.service import BgmError, BgmLibraryService
-from lib.edit_timeline.model import BgmClip, EditTimelineContent
+from lib.edit_timeline.model import BgmClip, ClipTrim, EditTimelineContent
 from lib.final_cut.ffmpeg_render import BGM_DUCK_COMPRESSOR, BGM_DUCK_SIDECHAIN_FILTER, BgmInput, audio_mix_args
-from lib.final_cut.render_plan import OutputProfile, RenderClip, plan_render
+from lib.final_cut.render_plan import OutputProfile, plan_render
 from lib.infra.content_digest import sha256_file
+from lib.jianying_draft.placement import PlacedClip
 from lib.project.project_manager import ProjectManager
 
 
@@ -148,15 +149,15 @@ async def test_audit_timeline_bgm_catches_out_of_range_and_license_restrictions(
 
 def test_audio_mix_args_applies_speech_band_sidechain_ducking_when_fg_and_bgm_present(tmp_path: Path) -> None:
     profile = OutputProfile(width=1080, height=1920, fps=24)
-    clip = RenderClip(
+    clip = PlacedClip(
+        start_us=0,
         clip_id="c1",
         unit_id="E1U1",
-        video_path=tmp_path / "v.mp4",
+        video_path=str(tmp_path / "v.mp4"),
         source_in_us=0,
         source_duration_us=5_000_000,
         media_duration_us=5_000_000,
-        source_volume=1.0,
-        has_audio=True,
+        volume=1.0,
         hold_us=0,
         transition_to_next=None,
     )
@@ -199,14 +200,12 @@ async def test_drama_final_cut_gate_requires_bgm_unless_explicitly_bypassed(tmp_
         name="ep1",
         created_at="2026-12-13T00:00:00Z",
         next_clip_number=2,
-        revisions=(
-            TimelineRevision(
-                number=1,
-                author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
-                summary="initial",
-                created_at="2026-12-13T00:00:00Z",
-                content=EditTimelineContent(clips=(EditClip(id="c1", unit_id="E1U1", source_volume=1.0),)),
-            ),
+        latest=TimelineRevision(
+            number=1,
+            author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
+            summary="initial",
+            created_at="2026-12-13T00:00:00Z",
+            content=EditTimelineContent(clips=(EditClip(id="c1", unit_id="E1U1", source_volume=1.0, trim=ClipTrim(in_us=0, out_us=5_000_000, basis_version=1)),)),
         ),
     )
     store.write(doc)

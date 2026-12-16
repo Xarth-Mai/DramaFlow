@@ -1,6 +1,6 @@
 diff --git a/alembic/versions/bc5f7e290a41_api_key_purpose.py b/alembic/versions/bc5f7e290a41_api_key_purpose.py
 new file mode 100644
-index 000000000..d9733ddd6
+index 0000000..d9733dd
 --- /dev/null
 +++ b/alembic/versions/bc5f7e290a41_api_key_purpose.py
 @@ -0,0 +1,21 @@
@@ -27,7 +27,7 @@ index 000000000..d9733ddd6
 +        batch.drop_column("purpose")
 diff --git a/alembic/versions/d8f1c3a4b9e2_merge_session_inputs_and_api_key_purpose.py b/alembic/versions/d8f1c3a4b9e2_merge_session_inputs_and_api_key_purpose.py
 new file mode 100644
-index 000000000..fb44fa98a
+index 0000000..fb44fa9
 --- /dev/null
 +++ b/alembic/versions/d8f1c3a4b9e2_merge_session_inputs_and_api_key_purpose.py
 @@ -0,0 +1,14 @@
@@ -46,7 +46,7 @@ index 000000000..fb44fa98a
 +def downgrade() -> None:
 +    pass
 diff --git a/lib/db/models/api_key.py b/lib/db/models/api_key.py
-index 31e16d12c..94002f5ea 100644
+index 31e16d1..94002f5 100644
 --- a/lib/db/models/api_key.py
 +++ b/lib/db/models/api_key.py
 @@ -15,5 +15,6 @@ class ApiKey(TimestampMixin, UserOwnedMixin, Base):
@@ -57,7 +57,7 @@ index 31e16d12c..94002f5ea 100644
      expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
      last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 diff --git a/lib/db/repositories/api_key_repository.py b/lib/db/repositories/api_key_repository.py
-index 879c3be5c..7ddb4e478 100644
+index 879c3be..7ddb4e4 100644
 --- a/lib/db/repositories/api_key_repository.py
 +++ b/lib/db/repositories/api_key_repository.py
 @@ -21,6 +21,7 @@ def _row_to_dict(row: ApiKey) -> dict[str, Any]:
@@ -94,18 +94,18 @@ index 879c3be5c..7ddb4e478 100644
              "created_at": row.created_at,
              "expires_at": row.expires_at,
 diff --git a/lib/db/repositories/task_repo.py b/lib/db/repositories/task_repo.py
-index 37d1b64f8..64f651b44 100644
+index 1ca1aaf..adb6b2f 100644
 --- a/lib/db/repositories/task_repo.py
 +++ b/lib/db/repositories/task_repo.py
-@@ -19,6 +19,7 @@ from lib.db.models.task import BatchTask, GenerationBatch, Task, WorkerLease
+@@ -21,6 +21,7 @@ from lib.db.models.task import BatchTask, GenerationBatch, Task, WorkerLease
  from lib.db.models.wakeup_delivery import AgentWakeupDelivery
  from lib.db.repositories.base import BaseRepository, rowcount
  from lib.episode.episode_ids import parse_episode_resource_id
 +from dramaflow.management.production_pause import ProductionPausedError, is_production_paused, pause_exists
  from lib.generation.task_failure import bound_reason, collapse_cascade_reason, encode_failure, parse_failure
  from lib.generation.task_terminal_events import TERMINAL_TASK_STATUSES
- from lib.infra.error_params import FAILURE_MESSAGE_LIMIT
-@@ -214,6 +215,8 @@ class TaskRepository(BaseRepository):
+ from lib.infra.async_thread import EventLoopBridge, run_sync_transaction, settle_transaction
+@@ -241,6 +242,8 @@ class TaskRepository(BaseRepository):
          new_task_guard: Callable[[AsyncSession, str], Awaitable[None]] | None = None,
          dedupe_guard: Callable[[dict[str, Any], str], None] | None = None,
      ) -> dict[str, Any]:
@@ -114,7 +114,7 @@ index 37d1b64f8..64f651b44 100644
          unit_ids = tuple(dict.fromkeys((*(batch_unit_ids or ()), *((batch_unit_id,) if batch_unit_id else ()))))
          if unit_ids and batch_id is None:
              raise ValueError("batch_id and at least one batch unit id must be provided together")
-@@ -582,6 +585,7 @@ class TaskRepository(BaseRepository):
+@@ -628,6 +631,7 @@ class TaskRepository(BaseRepository):
                  Task.status == "queued",
                  Task.media_type == media_type,
                  Task.dependency_task_id.is_(None) | (dependency.status == "succeeded"),
@@ -122,7 +122,7 @@ index 37d1b64f8..64f651b44 100644
              )
              .order_by(Task.queued_at)
              .limit(1)
-@@ -608,7 +612,7 @@ class TaskRepository(BaseRepository):
+@@ -654,7 +658,7 @@ class TaskRepository(BaseRepository):
  
          update_result = await self.session.execute(
              update(Task)
@@ -131,7 +131,7 @@ index 37d1b64f8..64f651b44 100644
              .values(
                  status="running",
                  started_at=now,
-@@ -985,6 +989,7 @@ class TaskRepository(BaseRepository):
+@@ -1015,6 +1019,7 @@ class TaskRepository(BaseRepository):
                  Task.status == "running",
                  Task.execution_checkpoint_json.is_(None),
                  Task.provider_job_id.is_(None),
@@ -139,7 +139,7 @@ index 37d1b64f8..64f651b44 100644
              )
              .values(
                  **({"payload_json": payload} if payload is not None else {}),
-@@ -995,6 +1000,9 @@ class TaskRepository(BaseRepository):
+@@ -1025,6 +1030,9 @@ class TaskRepository(BaseRepository):
          )
          if rowcount(result) != 1:
              await self.session.rollback()
@@ -150,7 +150,7 @@ index 37d1b64f8..64f651b44 100644
          await self.session.commit()
  
 diff --git a/lib/db/repositories/wakeup_delivery_repo.py b/lib/db/repositories/wakeup_delivery_repo.py
-index a2a94ac6a..9bc7c3ac9 100644
+index a2a94ac..9bc7c3a 100644
 --- a/lib/db/repositories/wakeup_delivery_repo.py
 +++ b/lib/db/repositories/wakeup_delivery_repo.py
 @@ -13,7 +13,7 @@ from lib.db.models.wakeup_delivery import AgentWakeupDelivery
@@ -190,18 +190,18 @@ index a2a94ac6a..9bc7c3ac9 100644
                  origin_session_id=origin_session_id,
                  batch_id=batch_id,
 diff --git a/lib/generation/generation_queue.py b/lib/generation/generation_queue.py
-index fabe8743d..860811ae1 100644
+index fee9fd7..18aca18 100644
 --- a/lib/generation/generation_queue.py
 +++ b/lib/generation/generation_queue.py
-@@ -22,6 +22,7 @@ from lib.db.base import DEFAULT_USER_ID
- from lib.db.repositories.task_repo import TaskNotCancellableError, TaskRepository
+@@ -24,6 +24,7 @@ from lib.db.base import DEFAULT_USER_ID
+ from lib.db.repositories.task_repo import TaskCommitGuard, TaskNotCancellableError, TaskRepository
  from lib.generation.asset_admission import asset_admission_locks, asset_task_target, require_asset_idle
  from lib.generation.generation_admission import generation_admission_lock
 +from dramaflow.management.production_pause import is_production_paused
  from lib.generation.generation_batch import (
      GenerationBatchBlockedItem,
      GenerationBatchCancelResult,
-@@ -1109,6 +1110,10 @@ class GenerationQueue:
+@@ -1238,6 +1239,10 @@ class GenerationQueue:
                  page_size=page_size,
              )
  
@@ -213,10 +213,10 @@ index fabe8743d..860811ae1 100644
  
          async with self._task_repo() as repo:
 diff --git a/lib/generation/generation_worker.py b/lib/generation/generation_worker.py
-index a0dcae5ca..814a594d3 100644
+index ccc0325..556307c 100644
 --- a/lib/generation/generation_worker.py
 +++ b/lib/generation/generation_worker.py
-@@ -51,6 +51,7 @@ from lib.generation.generation_queue import (
+@@ -52,6 +52,7 @@ from lib.generation.generation_queue import (
      resolve_video_execution_for_queued_task,
  )
  from lib.generation.generation_result import QueuedGenerationError
@@ -224,7 +224,7 @@ index a0dcae5ca..814a594d3 100644
  from lib.generation.render_lane import RENDER_LANE_CONCURRENCY, RENDER_MEDIA_TYPE, RENDER_PROVIDER_ID
  from lib.generation.restart_recovery import InterruptedCallSettler, RestartRecovery
  from lib.generation.task_failure import encode_failure, parse_failure
-@@ -871,10 +872,21 @@ class GenerationWorker:
+@@ -877,10 +878,21 @@ class GenerationWorker:
          if lifecycle is None:
              logger.info("开始处理任务 %s (type=%s, provider=%s)", task_id, task_type, provider_id)
  
@@ -248,7 +248,7 @@ index a0dcae5ca..814a594d3 100644
              await run_noninterruptible_async(self.queue.mark_task_interrupted(task_id))
              if lifecycle:
 diff --git a/lib/generation/media_generator.py b/lib/generation/media_generator.py
-index 7b1e65e36..e3dd9b726 100644
+index a11f780..006ac0f 100644
 --- a/lib/generation/media_generator.py
 +++ b/lib/generation/media_generator.py
 @@ -48,6 +48,7 @@ from lib.backends.video_capabilities import billed_audio_for_request
@@ -267,7 +267,7 @@ index 7b1e65e36..e3dd9b726 100644
              if not submit_boundary_crossed:
                  submit_boundary_crossed = True
                  if before_submit is not None:
-@@ -1060,6 +1062,7 @@ class MediaGenerator:
+@@ -1058,6 +1060,7 @@ class MediaGenerator:
                  )
                  if before_submit is not None:
                      await before_submit()
@@ -276,10 +276,10 @@ index 7b1e65e36..e3dd9b726 100644
                  if not await run_noninterruptible_sync(staged_path.is_file):
                      raise RuntimeError("audio backend completed without a regular output file")
 diff --git a/server/agent_runtime/service.py b/server/agent_runtime/service.py
-index 698c3ac76..a527e7f99 100644
+index e32fb75..ea52a62 100644
 --- a/server/agent_runtime/service.py
 +++ b/server/agent_runtime/service.py
-@@ -144,10 +144,12 @@ class AssistantService:
+@@ -145,10 +145,12 @@ class AssistantService:
          self._new_session_locks = KeyedLocks()
          self._rewrite_locks = KeyedLocks()
          self._admission_locks = admission_locks if admission_locks is not None else KeyedLocks()
@@ -292,7 +292,7 @@ index 698c3ac76..a527e7f99 100644
              event_log_store=self.event_log_store,
              dispatcher=self._DriverWakeupDispatcher(self),
              session_factory=self._db_session_factory(),
-@@ -166,6 +168,8 @@ class AssistantService:
+@@ -167,6 +169,8 @@ class AssistantService:
              self._service = service
  
          async def dispatch_wakeup(self, envelope: WakeupDeliveryEnvelope) -> WakeupDispatchOutcome:
@@ -302,7 +302,7 @@ index 698c3ac76..a527e7f99 100644
              if meta is None:
                  raise WakeupBlockedError("session_deleted")
 diff --git a/server/agent_runtime/wakeup_delivery.py b/server/agent_runtime/wakeup_delivery.py
-index fe6a08b0e..6bbc4081c 100644
+index fe6a08b..6bbc408 100644
 --- a/server/agent_runtime/wakeup_delivery.py
 +++ b/server/agent_runtime/wakeup_delivery.py
 @@ -37,6 +37,7 @@ from lib.generation.generation_queue import (
@@ -545,7 +545,7 @@ index fe6a08b0e..6bbc4081c 100644
                      terminal_payload=terminal_payload,
                  ),
 diff --git a/server/agent_toolset/remote.py b/server/agent_toolset/remote.py
-index b6bcd75ec..0c6379c2f 100644
+index b6bcd75..0c6379c 100644
 --- a/server/agent_toolset/remote.py
 +++ b/server/agent_toolset/remote.py
 @@ -19,7 +19,6 @@ from mcp.shared.exceptions import MCPError
@@ -616,7 +616,7 @@ index b6bcd75ec..0c6379c2f 100644
              return remote_result(
                  declaration, await invoke_unscoped_declaration(declaration, arguments, caller(), services)
 diff --git a/server/http/auth.py b/server/http/auth.py
-index 51153099d..4f8dc8c17 100644
+index 8c93e00..5c59deb 100644
 --- a/server/http/auth.py
 +++ b/server/http/auth.py
 @@ -392,7 +392,12 @@ async def verify_api_key(token: str) -> dict | None:
@@ -652,7 +652,7 @@ index 51153099d..4f8dc8c17 100644
  
  async def get_current_user(
 diff --git a/server/mcp/remote_mcp.py b/server/mcp/remote_mcp.py
-index 7ecd668ab..bc13b3dc3 100644
+index 7ecd668..bc13b3d 100644
 --- a/server/mcp/remote_mcp.py
 +++ b/server/mcp/remote_mcp.py
 @@ -6,17 +6,21 @@ from typing import Any
@@ -713,7 +713,7 @@ index 7ecd668ab..bc13b3dc3 100644
          # ArcReel 只认静态 arc- API Key，没有 OAuth 授权服务器（ADR 0027），不声明 RFC 9728
          # 受保护资源元数据：MCP 规范要求元数据至少列出一个授权服务器，声明了只会把发现型客户端
 diff --git a/server/mcp/tool_metadata.py b/server/mcp/tool_metadata.py
-index 16f378739..58d14c176 100644
+index 16f3787..58d14c1 100644
 --- a/server/mcp/tool_metadata.py
 +++ b/server/mcp/tool_metadata.py
 @@ -18,7 +18,7 @@ _RISK_LABELS = {
@@ -726,10 +726,10 @@ index 16f378739..58d14c176 100644
      "可用 cancel_generation_batch 取消排队任务。"
  )
 diff --git a/server/routers/agent/assistant.py b/server/routers/agent/assistant.py
-index b7b0c0a54..8ffc78b5a 100644
+index 340d641..0a7a055 100644
 --- a/server/routers/agent/assistant.py
 +++ b/server/routers/agent/assistant.py
-@@ -248,7 +248,10 @@ async def send_message(
+@@ -251,7 +251,10 @@ async def send_message(
          if "permission_mode" in req.model_fields_set:
              kwargs["permission_mode_provided"] = True
              kwargs["permission_mode"] = req.permission_mode
@@ -742,7 +742,7 @@ index b7b0c0a54..8ffc78b5a 100644
          raise ConflictError("agent_session_archived_readonly") from exc
      except SessionBusyError as exc:
 diff --git a/server/routers/system/api_keys.py b/server/routers/system/api_keys.py
-index 4e88a8cff..d428d0256 100644
+index 4e88a8c..d428d02 100644
 --- a/server/routers/system/api_keys.py
 +++ b/server/routers/system/api_keys.py
 @@ -7,6 +7,7 @@ API Key 管理路由
@@ -778,13 +778,14 @@ index 4e88a8cff..d428d0256 100644
      except IntegrityError as exc:
          raise HTTPException(status_code=409, detail=_t("api_key_name_exists", name=body.name)) from exc
 diff --git a/server/services/project/entry.py b/server/services/project/entry.py
-index 1a093392e..692851968 100644
+index e7a43c0..1abfb02 100644
 --- a/server/services/project/entry.py
 +++ b/server/services/project/entry.py
-@@ -72,6 +72,10 @@ class CreateProjectToolRequest(BaseModel):
+@@ -71,6 +71,11 @@ class CreateProjectToolRequest(BaseModel):
+     generation_mode: Literal["storyboard", "reference_video"] = Field(
          default="storyboard", description="生成模式：storyboard 先出分镜图再生视频、reference_video 参考图直接生视频"
      )
-     grid_storyboard: bool = Field(default=False, description="是否使用宫格分镜；广告/短片项目不支持")
++    grid_storyboard: bool = Field(default=False, description="参考生视频项目是否生成整段故事板")
 +    production_preset: Literal["drama_short"] | None = Field(
 +        default=None,
 +        description="可选生产预设；drama_short 自动配置短剧参考生视频、整段故事板、9:16、75 秒目标与原生人声",
@@ -792,7 +793,7 @@ index 1a093392e..692851968 100644
      aspect_ratio: str = Field(default="9:16", description="画面比例，如 9:16、16:9")
      default_duration: int | None = Field(
          default=None, gt=0, description="默认单镜时长（秒）；缺省不写入，由视频模型能力决定；广告/短片项目不可用"
-@@ -196,17 +200,30 @@ async def create_project(
+@@ -193,16 +198,31 @@ async def create_project(
  
      def _create() -> dict[str, Any]:
          name = services.projects.normalize_project_name(value.name)
@@ -811,7 +812,8 @@ index 1a093392e..692851968 100644
 +            extras["video_generate_audio"] = True
 +            extras["speech_rate_units_per_second"] = 7.0
 +        extras["generation_mode"] = generation_mode
-+        extras["grid_storyboard"] = grid_storyboard
++        if generation_mode == "reference_video" and content_mode != "ad":
++            extras["grid_storyboard"] = grid_storyboard
 +        with services.projects.creating_project(name, content_mode=content_mode, publish=False):
              project = services.projects.create_project_metadata(
                  name,
@@ -822,7 +824,6 @@ index 1a093392e..692851968 100644
                  default_duration=value.default_duration,
 -                extras={
 -                    "generation_mode": value.generation_mode,
--                    "grid_storyboard": value.grid_storyboard,
 -                },
 +                episode_target_duration=episode_target_duration,
 +                extras=extras,
@@ -830,7 +831,7 @@ index 1a093392e..692851968 100644
                  brief=value.brief,
                  narration=narration,
 diff --git a/tests/unit/server/routers/agent/test_assistant_routes.py b/tests/unit/server/routers/agent/test_assistant_routes.py
-index 98d390cbe..e9ec70fbf 100644
+index 98d390c..e9ec70f 100644
 --- a/tests/unit/server/routers/agent/test_assistant_routes.py
 +++ b/tests/unit/server/routers/agent/test_assistant_routes.py
 @@ -43,6 +43,9 @@ def test_agent_startup_error_returns_502_and_redacts_secrets_without_truncating(

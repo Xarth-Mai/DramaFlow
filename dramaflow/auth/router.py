@@ -17,12 +17,14 @@ subscription_router = APIRouter(
 
 
 @subscription_router.get("")
-async def chatgpt_subscription_status():
+async def chatgpt_subscription_status(include_models: bool = True):
     try:
         session = await asyncio.to_thread(SubscriptionSession.from_environment)
         status = await session.status()
     except SubscriptionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if not include_models:
+        return status
     try:
         models = await session.list_models() if status["connected"] else ()
     except SubscriptionError:

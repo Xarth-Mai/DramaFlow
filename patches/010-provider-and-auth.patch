@@ -775,7 +775,7 @@ index 521013810..92072bbe5 100644
              db_id = parse_provider_id(provider_id)
          except ValueError as exc:
 diff --git a/lib/video_runtime/text.py b/lib/video_runtime/text.py
-index 30ec83f8c..5c7044f07 100644
+index 30ec83f..810f4c5 100644
 --- a/lib/video_runtime/text.py
 +++ b/lib/video_runtime/text.py
 @@ -37,6 +37,13 @@ from lib.custom_provider.path_overrides import PathOverrides, effective_path_ove
@@ -786,7 +786,7 @@ index 30ec83f8c..5c7044f07 100644
 +    CHATGPT_SUBSCRIPTION_PROVIDER,
 +    SubscriptionTextBackend,
 +    SubscriptionTextSpec,
-+    list_available_subscription_models,
++    subscription_snapshot,
 +    resolve_subscription_text_spec,
 +)
  from lib.project.project_manager import get_project_manager
@@ -810,19 +810,18 @@ index 30ec83f8c..5c7044f07 100644
      if is_custom_provider(selected.provider_id):
          async with bound._open_session() as (session, _):
              return await _custom_text_spec(session, selected, allow_default_fallback=allow_default_fallback)
-@@ -182,7 +191,10 @@ async def inspect_text_model_capabilities(
+@@ -182,7 +191,9 @@ async def inspect_text_model_capabilities(
      allow_default_fallback: bool = False,
  ) -> TextModelCapabilities:
      """求值文本模型的端点协议与生效推理强度能力（不加载凭据，设置页、保存校验与试跑同源）。"""
 -    if selected is None or is_custom_provider(selected.provider_id):
 +    if selected is not None and selected.provider_id == CHATGPT_SUBSCRIPTION_PROVIDER:
-+        subscription = await resolve_subscription_text_spec(selected)
-+        snapshot, endpoint = subscription.snapshot, subscription.endpoint
++        snapshot, endpoint = subscription_snapshot(selected), "openai-responses"
 +    elif selected is None or is_custom_provider(selected.provider_id):
          async with resolver.session() as bound, bound._open_session() as (session, _):
              spec = (
                  await _automatic_text_spec(session)
-@@ -375,10 +387,13 @@ class AssembledTextBackend:
+@@ -375,10 +386,13 @@ class AssembledTextBackend:
  
  def _build_text(spec: TextAssemblySpec) -> TextBackend:
      model = spec.snapshot.model_id

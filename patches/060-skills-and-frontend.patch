@@ -102,7 +102,7 @@ index 86b9019..7a222b5 100644
      );
    },
 diff --git a/frontend/src/api/system.ts b/frontend/src/api/system.ts
-index 38242ad..0f7979c 100644
+index 38242ad..9ab1a88 100644
 --- a/frontend/src/api/system.ts
 +++ b/frontend/src/api/system.ts
 @@ -3,6 +3,7 @@ import type {
@@ -118,7 +118,7 @@ index 38242ad..0f7979c 100644
  
  export const systemApi = {
 +  async getChatGPTSubscription(options: { signal?: AbortSignal } = {}): Promise<ChatGPTSubscriptionStatus> {
-+    return apiTransport.request("/chatgpt-subscription", { signal: options.signal });
++    return apiTransport.request("/chatgpt-subscription?include_models=false", { signal: options.signal });
 +  },
 +
 +  async logoutChatGPTSubscription(): Promise<{ revoked: boolean }> {
@@ -128,18 +128,9 @@ index 38242ad..0f7979c 100644
      return apiTransport.request("/system/config", { signal: options.signal });
    },
 diff --git a/frontend/src/app-routes.ts b/frontend/src/app-routes.ts
-index ec90faa..3b8b5f6 100644
+index ec90faa..4911533 100644
 --- a/frontend/src/app-routes.ts
 +++ b/frontend/src/app-routes.ts
-@@ -6,7 +6,7 @@ export const ROUTE_APP_STUDIO = "/app/studio";
- export const MEMORY_FILE_PARAM = "file";
- 
- /**
-- * 设置深链的目的地（`?section=`）。全局设置只有六页（SETTINGS_PAGES），供应商与 Agent 两页内含多个分区，
-+ * 设置深链的目的地（`?section=`）。全局设置页（SETTINGS_PAGES），供应商与 Agent 两页内含多个分区，
-  * 通用页内的 media-storage 保留原链接，focus=deleted-projects 定位到已删除项目；旧链接按 settingsPageOf() 落到所属页。
-  */
- export const SETTINGS_SECTIONS = [
 @@ -14,6 +14,7 @@ export const SETTINGS_SECTIONS = [
    "media-storage",
    "appearance",
@@ -148,20 +139,11 @@ index ec90faa..3b8b5f6 100644
    "default-models",
    "asset-library",
    "endpoints",
-@@ -28,7 +29,7 @@ export const SETTINGS_SECTIONS = [
- ] as const;
- export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
-
--export const SETTINGS_PAGES = ["general", "appearance", "providers", "agent", "usage", "about"] as const;
-+export const SETTINGS_PAGES = ["general", "appearance", "providers", "chatgpt-subscription", "agent", "usage", "about"] as const;
- export type SettingsPage = (typeof SETTINGS_PAGES)[number];
-
- const SETTINGS_SECTION_PAGE: Record<SettingsSection, SettingsPage> = {
 @@ -36,6 +37,7 @@ const SETTINGS_SECTION_PAGE: Record<SettingsSection, SettingsPage> = {
    "media-storage": "general",
    appearance: "appearance",
    providers: "providers",
-+  "chatgpt-subscription": "chatgpt-subscription",
++  "chatgpt-subscription": "providers",
    "default-models": "providers",
    "asset-library": "providers",
    endpoints: "providers",
@@ -423,43 +405,6 @@ index bfc069f..51d5fd3 100644
    render_final_cut: (i, f) => f.revision(i.revision),
    export_jianying_draft: (i, f) => f.revision(i.revision),
    patch_project: (i, f) => f.list(Object.keys(f.record(i.entries))) || f.projectFields(i),
-diff --git a/frontend/src/components/pages/SystemConfigPage.tsx b/frontend/src/components/pages/SystemConfigPage.tsx
-index a7ae97f..d3f35a0 100644
---- a/frontend/src/components/pages/SystemConfigPage.tsx
-+++ b/frontend/src/components/pages/SystemConfigPage.tsx
-@@ -6,6 +6,7 @@ import {
-   ChevronLeft,
-   Info,
-   Palette,
-+  MessageSquare,
-   Plug,
-   SlidersHorizontal,
-   Sparkles,
-@@ -26,6 +27,7 @@ import { UsageRecordsSection } from "../usage/UsageRecordsSection";
- import { AboutSection } from "./settings/AboutSection";
- import { AgentSettingsPage } from "./settings/AgentSettingsPage";
- import { AppearanceSection } from "./settings/AppearanceSection";
-+import { ChatGPTSubscriptionSection } from "./settings/ChatGPTSubscriptionSection";
- import { GeneralSection } from "./settings/GeneralSection";
- import { ProvidersSettingsPage } from "./settings/ProvidersSettingsPage";
- 
-@@ -37,6 +39,7 @@ interface PageDef {
- }
- 
- const PAGES: Record<SettingsPage, PageDef> = {
-+  "chatgpt-subscription": { labelKey: "chatgpt_subscription", section: "chatgpt-subscription", icon: MessageSquare },
-   general: { labelKey: "settings_nav_general", icon: SlidersHorizontal, section: "general" },
-   appearance: { labelKey: "settings_nav_appearance", icon: Palette, section: "appearance" },
-   providers: {
-@@ -140,6 +143,8 @@ function SettingsPageContent({ page, section }: { page: SettingsPage; section: S
-           <AppearanceSection />
-         </PageBody>
-       );
-+    case "chatgpt-subscription":
-+      return <ChatGPTSubscriptionSection />;
-     case "providers":
-       return <ProvidersSettingsPage section={section} />;
-     case "agent":
 diff --git a/frontend/src/components/pages/create-project/WizardStepBasics.tsx b/frontend/src/components/pages/create-project/WizardStepBasics.tsx
 index 2320ca6..8c670ee 100644
 --- a/frontend/src/components/pages/create-project/WizardStepBasics.tsx
@@ -649,10 +594,10 @@ index e620bbb..d0908d9 100644
      narration_speed: narration.narrationSpeed,
 diff --git a/frontend/src/components/pages/settings/ChatGPTSubscriptionSection.tsx b/frontend/src/components/pages/settings/ChatGPTSubscriptionSection.tsx
 new file mode 100644
-index 0000000..7df9aec
+index 0000000..e506a6d
 --- /dev/null
 +++ b/frontend/src/components/pages/settings/ChatGPTSubscriptionSection.tsx
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,115 @@
 +import { useCallback, useEffect, useRef, useState } from "react";
 +import { useTranslation } from "react-i18next";
 +
@@ -662,8 +607,8 @@ index 0000000..7df9aec
 +import type { ChatGPTSubscriptionStatus } from "@/types";
 +
 +const SELF_HOSTED_GUIDE = "https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms";
-+const LOGIN_COMMAND = "uv run python -m scripts.chatgpt_subscription login --allow-background --transfer /secure/new-chatgpt-credentials.json";
-+const IMPORT_COMMAND = "uv run --no-sync python -m scripts.chatgpt_subscription import --allow-background /secure/chatgpt-credentials.json";
++const LOGIN_COMMAND = "uv run python -m dramaflow.auth.chatgpt_cli login --allow-background --transfer /secure/new-chatgpt-credentials.json";
++const IMPORT_COMMAND = "uv run --no-sync python -m dramaflow.auth.chatgpt_cli import --allow-background /secure/chatgpt-credentials.json";
 +
 +type LoadState =
 +  | { status: "loading" | "error" }
@@ -696,14 +641,14 @@ index 0000000..7df9aec
 +    return () => request.current?.abort();
 +  }, [refresh]);
 +
-+  async function signOut(subscription: ChatGPTSubscriptionStatus) {
++  async function signOut() {
 +    setSigningOut(true);
 +    setSignOutNotice(null);
 +    try {
 +      const { revoked } = await API.logoutChatGPTSubscription();
 +      setLoad({
 +        status: "ready",
-+        subscription: { configured: subscription.configured, connected: false, email: null, models: [] },
++        subscription: { connected: false, email: null },
 +      });
 +      if (!revoked) setSignOutNotice("not-revoked");
 +    } catch {
@@ -732,41 +677,20 @@ index 0000000..7df9aec
 +      {subscription && (
 +        <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
 +          {subscription.connected ? (
-+            <>
-+              <div className="flex flex-wrap items-center justify-between gap-3">
-+                <div className="min-w-0">
-+                  <p className="text-sm font-medium">{t("dashboard:chatgpt_subscription_connected")}</p>
-+                  {subscription.email && <p className="wrap-break-word text-sm text-muted-foreground">{subscription.email}</p>}
-+                </div>
-+                <Button variant="outline" size="sm" disabled={signingOut} onClick={() => void signOut(subscription)}>
-+                  {t("dashboard:chatgpt_subscription_logout")}
-+                </Button>
++            <div className="flex flex-wrap items-center justify-between gap-3">
++              <div className="min-w-0">
++                <p className="text-sm font-medium">{t("dashboard:chatgpt_subscription_connected")}</p>
++                {subscription.email && <p className="wrap-break-word text-sm text-muted-foreground">{subscription.email}</p>}
 +              </div>
-+              <div className="flex flex-col gap-1">
-+                <h3 className="text-sm font-medium">{t("dashboard:chatgpt_subscription_models")}</h3>
-+                {subscription.models_unavailable ? (
-+                  <InlineWarning message={t("dashboard:chatgpt_subscription_models_unavailable")} />
-+                ) : subscription.models.length ? (
-+                  <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-+                    {subscription.models.map(({ slug, display_name }) => (
-+                      <li key={slug} className="wrap-break-word">
-+                        {display_name}
-+                        {display_name !== slug && <span className="text-muted-foreground"> {slug}</span>}
-+                      </li>
-+                    ))}
-+                  </ul>
-+                ) : (
-+                  <p className="text-sm text-muted-foreground">{t("dashboard:chatgpt_subscription_no_models")}</p>
-+                )}
-+              </div>
-+            </>
++              <Button variant="outline" size="sm" disabled={signingOut} onClick={() => void signOut()}>
++                {t("dashboard:chatgpt_subscription_logout")}
++              </Button>
++            </div>
 +          ) : (
 +            <p className="text-sm font-medium">{t("dashboard:chatgpt_subscription_disconnected")}</p>
 +          )}
 +
-+          {!subscription.configured ? (
-+            <p className="text-sm text-muted-foreground">{t("dashboard:chatgpt_subscription_unconfigured")}</p>
-+          ) : !subscription.connected && (
++          {!subscription.connected && (
 +            <div className="flex flex-col items-start gap-2 text-sm">
 +              <p className="text-muted-foreground">{t("dashboard:chatgpt_subscription_sign_in_steps")}</p>
 +              <ol className="flex w-full list-decimal flex-col gap-2 pl-5">
@@ -913,24 +837,20 @@ index b0eea40..66722e8 100644
    { id: "live_zhang_yimou",       category: "live", thumbnail: "/style-thumbnails/cards/live_zhang_yimou.webp" },
    { id: "live_ancient_xianxia",   category: "live", thumbnail: "/style-thumbnails/cards/live_ancient_xianxia.webp" },
 diff --git a/frontend/src/i18n/en/dashboard.ts b/frontend/src/i18n/en/dashboard.ts
-index 250f931..4622ec5 100644
+index 250f931..1ee2fdd 100644
 --- a/frontend/src/i18n/en/dashboard.ts
 +++ b/frontend/src/i18n/en/dashboard.ts
-@@ -4166,4 +4166,30 @@ export default {
+@@ -4166,4 +4166,26 @@ export default {
    agent_cli_explicit_path_hint: "Must be an absolute path to an existing executable file.",
    agent_cli_clear_path: "Clear Override",
    agent_cli_path_saved: "CLI path setting saved.",
-+  'chatgpt_subscription': 'ChatGPT subscription',
++  'chatgpt_subscription': 'ChatGPT text subscription',
 +  'chatgpt_subscription_connected': 'Connected to ChatGPT',
 +  'chatgpt_subscription_disconnected': 'No ChatGPT account connected',
-+  'chatgpt_subscription_unconfigured': 'Set up the subscription connection on the ArcReel server before signing in.',
 +  'chatgpt_subscription_sign_in_steps': 'These commands authorize ArcReel background tasks to use your ChatGPT plan. Run them from the ArcReel checkout and replace the example file paths with your own private paths.',
-+  'chatgpt_subscription_local_login': 'On the computer running your browser, set ARCREEL_CHATGPT_SOCKS_PROXY to the designated SOCKS5 proxy and run the sign-in command.',
++  'chatgpt_subscription_local_login': 'Run the login command on the computer with your browser.',
 +  'chatgpt_subscription_server_import': 'Transfer the credentials over SSH. Import them using the ArcReel service account and environment, then refresh this page.',
 +  'chatgpt_subscription_openai_guide': 'OpenAI instructions for self-hosted servers',
-+  'chatgpt_subscription_models': 'Available text models',
-+  'chatgpt_subscription_models_unavailable': 'Subscription models are currently unavailable. Check the server proxy and refresh.',
-+  'chatgpt_subscription_no_models': 'No models are listed for this account.',
 +  'chatgpt_subscription_load_failed': 'Could not check the ChatGPT subscription. Refresh to try again.',
 +  'chatgpt_subscription_logout': 'Disconnect ChatGPT',
 +  'chatgpt_subscription_logout_failed': 'Could not disconnect ChatGPT. Try again.',
@@ -973,24 +893,20 @@ index 2a32c83..ff2f0c6 100644
      live_zhang_yimou: "Bold colors · Ritual",
      live_ancient_xianxia: "Linjiangxian · Soft filter",
 diff --git a/frontend/src/i18n/ru/dashboard.ts b/frontend/src/i18n/ru/dashboard.ts
-index dc9ac3d..9490f64 100644
+index dc9ac3d..69f5535 100644
 --- a/frontend/src/i18n/ru/dashboard.ts
 +++ b/frontend/src/i18n/ru/dashboard.ts
-@@ -4242,4 +4242,30 @@ export default {
+@@ -4242,4 +4242,26 @@ export default {
    agent_cli_explicit_path_hint: "Должен указывать на существующий файл по абсолютному пути.",
    agent_cli_clear_path: "Сбросить путь",
    agent_cli_path_saved: "Путь CLI сохранён.",
-+  'chatgpt_subscription': 'Подписка ChatGPT',
++  'chatgpt_subscription': 'Подписка ChatGPT для текста',
 +  'chatgpt_subscription_connected': 'ChatGPT подключён',
 +  'chatgpt_subscription_disconnected': 'Аккаунт ChatGPT не подключён',
-+  'chatgpt_subscription_unconfigured': 'Перед входом настройте подключение подписки на сервере ArcReel.',
 +  'chatgpt_subscription_sign_in_steps': 'Эти команды разрешают фоновым задачам ArcReel использовать подписку ChatGPT. Выполните их в каталоге исходного кода ArcReel и укажите свои защищённые пути к файлам.',
-+  'chatgpt_subscription_local_login': 'На компьютере с браузером укажите нужный прокси SOCKS5 в ARCREEL_CHATGPT_SOCKS_PROXY и выполните команду входа.',
++  'chatgpt_subscription_local_login': 'Выполните команду входа на компьютере с браузером.',
 +  'chatgpt_subscription_server_import': 'Передайте учётные данные по SSH. Импортируйте их от имени пользователя службы ArcReel в той же среде, затем обновите страницу.',
 +  'chatgpt_subscription_openai_guide': 'Инструкция OpenAI для собственного сервера',
-+  'chatgpt_subscription_models': 'Доступные текстовые модели',
-+  'chatgpt_subscription_models_unavailable': 'Модели подписки сейчас недоступны. Проверьте прокси-сервер и обновите страницу.',
-+  'chatgpt_subscription_no_models': 'Для этого аккаунта нет доступных моделей в списке.',
 +  'chatgpt_subscription_load_failed': 'Не удалось проверить подписку ChatGPT. Обновите страницу и попробуйте снова.',
 +  'chatgpt_subscription_logout': 'Отключить ChatGPT',
 +  'chatgpt_subscription_logout_failed': 'Не удалось отключить ChatGPT. Попробуйте снова.',
@@ -1033,24 +949,20 @@ index 86005d0..ee6da58 100644
      live_zhang_yimou: "Насыщенные цвета · ритуальность",
      live_ancient_xianxia: "Линьцзянсянь · мягкий фильтр",
 diff --git a/frontend/src/i18n/vi/dashboard.ts b/frontend/src/i18n/vi/dashboard.ts
-index 63ccc5d..bab8b7e 100644
+index 63ccc5d..7ae3002 100644
 --- a/frontend/src/i18n/vi/dashboard.ts
 +++ b/frontend/src/i18n/vi/dashboard.ts
-@@ -4168,4 +4168,30 @@ export default {
+@@ -4168,4 +4168,26 @@ export default {
    agent_cli_explicit_path_hint: "Phải là đường dẫn tuyệt đối đến tệp thực thi hiện có.",
    agent_cli_clear_path: "Xóa ghi đè",
    agent_cli_path_saved: "Đã lưu đường dẫn CLI.",
-+  'chatgpt_subscription': 'Gói đăng ký ChatGPT',
++  'chatgpt_subscription': 'Gói ChatGPT cho văn bản',
 +  'chatgpt_subscription_connected': 'Đã kết nối ChatGPT',
 +  'chatgpt_subscription_disconnected': 'Chưa kết nối tài khoản ChatGPT',
-+  'chatgpt_subscription_unconfigured': 'Hãy cấu hình kết nối gói đăng ký trên máy chủ ArcReel trước khi đăng nhập.',
 +  'chatgpt_subscription_sign_in_steps': 'Các lệnh này cho phép tác vụ nền của ArcReel sử dụng gói đăng ký ChatGPT của bạn. Hãy chạy trong thư mục mã nguồn ArcReel và thay đường dẫn ví dụ bằng đường dẫn tệp riêng của bạn.',
-+  'chatgpt_subscription_local_login': 'Trên máy tính đang chạy trình duyệt, đặt ARCREEL_CHATGPT_SOCKS_PROXY thành proxy SOCKS5 được chỉ định rồi chạy lệnh đăng nhập.',
++  'chatgpt_subscription_local_login': 'Chạy lệnh đăng nhập trên máy tính có trình duyệt.',
 +  'chatgpt_subscription_server_import': 'Truyền thông tin xác thực qua SSH. Nhập bằng tài khoản và môi trường của dịch vụ ArcReel, sau đó làm mới trang này.',
 +  'chatgpt_subscription_openai_guide': 'Hướng dẫn của OpenAI cho máy chủ tự lưu trữ',
-+  'chatgpt_subscription_models': 'Mô hình văn bản khả dụng',
-+  'chatgpt_subscription_models_unavailable': 'Hiện không thể tải mô hình theo gói đăng ký. Hãy kiểm tra proxy máy chủ rồi làm mới.',
-+  'chatgpt_subscription_no_models': 'Không có mô hình nào trong danh sách cho tài khoản này.',
 +  'chatgpt_subscription_load_failed': 'Không thể kiểm tra gói đăng ký ChatGPT. Hãy làm mới để thử lại.',
 +  'chatgpt_subscription_logout': 'Ngắt kết nối ChatGPT',
 +  'chatgpt_subscription_logout_failed': 'Không thể ngắt kết nối ChatGPT. Hãy thử lại.',
@@ -1093,24 +1005,20 @@ index 1eb0ba3..1143f50 100644
      live_zhang_yimou: "Màu sắc đậm · Nghi lễ",
      live_ancient_xianxia: "Lâm Giang Tiên · Filter dịu",
 diff --git a/frontend/src/i18n/zh/dashboard.ts b/frontend/src/i18n/zh/dashboard.ts
-index cbe95a8..c0901e0 100644
+index cbe95a8..2ba1f9b 100644
 --- a/frontend/src/i18n/zh/dashboard.ts
 +++ b/frontend/src/i18n/zh/dashboard.ts
-@@ -4166,4 +4166,30 @@ export default {
+@@ -4166,4 +4166,26 @@ export default {
    agent_cli_explicit_path_hint: "必须指向本机已存在的绝对可执行文件路径。",
    agent_cli_clear_path: "清除覆盖",
    agent_cli_path_saved: "CLI 路径配置已保存。",
-+  'chatgpt_subscription': 'ChatGPT 订阅',
++  'chatgpt_subscription': 'ChatGPT 文本订阅',
 +  'chatgpt_subscription_connected': '已连接 ChatGPT',
 +  'chatgpt_subscription_disconnected': '尚未连接 ChatGPT 账号',
-+  'chatgpt_subscription_unconfigured': '登录前，请先在 ArcReel 服务端配置订阅连接',
 +  'chatgpt_subscription_sign_in_steps': '这些命令会授权 ArcReel 后台任务使用你的 ChatGPT 订阅。请在 ArcReel 源码目录中运行，并将示例路径替换为自己的私有文件路径',
-+  'chatgpt_subscription_local_login': '在运行浏览器的电脑上，将 ARCREEL_CHATGPT_SOCKS_PROXY 设为指定的 SOCKS5 代理，再运行登录命令',
++  'chatgpt_subscription_local_login': '在运行浏览器的电脑上执行登录命令',
 +  'chatgpt_subscription_server_import': '通过 SSH 安全传输凭证，使用 ArcReel 服务的账号和运行环境导入，然后刷新此页',
 +  'chatgpt_subscription_openai_guide': 'OpenAI 自托管服务端接入指南',
-+  'chatgpt_subscription_models': '可用文本模型',
-+  'chatgpt_subscription_models_unavailable': '暂时无法获取订阅模型，请检查服务端代理后刷新',
-+  'chatgpt_subscription_no_models': '此账号暂无可列出的模型',
 +  'chatgpt_subscription_load_failed': '无法读取 ChatGPT 订阅状态，请刷新重试',
 +  'chatgpt_subscription_logout': '断开 ChatGPT 连接',
 +  'chatgpt_subscription_logout_failed': '无法断开 ChatGPT 连接，请重试',
@@ -1178,19 +1086,16 @@ index bd8f70b..98d95f7 100644
    narration_speed?: number | null;
    source_language?: string | null;
 diff --git a/frontend/src/types/providers/provider.ts b/frontend/src/types/providers/provider.ts
-index 0011544..08511ee 100644
+index 0011544..31d1ec6 100644
 --- a/frontend/src/types/providers/provider.ts
 +++ b/frontend/src/types/providers/provider.ts
-@@ -22,6 +22,14 @@ export interface SitePreset {
+@@ -22,6 +22,11 @@ export interface SitePreset {
    base_url: string;
  }
  
 +export interface ChatGPTSubscriptionStatus {
-+  configured: boolean;
 +  connected: boolean;
 +  email: string | null;
-+  models: { slug: string; display_name: string }[];
-+  models_unavailable?: boolean;
 +}
 +
  export interface ModelInfoResponse {
@@ -1382,3 +1287,54 @@ index 9140e75..c446c19 100644
        style_template_id: DEFAULT_TEMPLATE_ID,
        ...(contentMode === "ad" && start === "blank" && basics.brief?.trim() ? { brief: basics.brief } : {}),
      });
+diff --git a/frontend/src/components/pages/settings/ProvidersSettingsPage.tsx b/frontend/src/components/pages/settings/ProvidersSettingsPage.tsx
+index 2cb66a3..cd3d131 100644
+--- a/frontend/src/components/pages/settings/ProvidersSettingsPage.tsx
++++ b/frontend/src/components/pages/settings/ProvidersSettingsPage.tsx
+@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
+ import type { SettingsSection } from "@/app-routes";
+ import { ProviderSection } from "../ProviderSection";
+ import { AssetLibrarySection } from "./asset-library/AssetLibrarySection";
++import { ChatGPTSubscriptionSection } from "./ChatGPTSubscriptionSection";
+ import { EndpointsSection } from "./endpoints/EndpointsSection";
+ import { MarketSection } from "./market/MarketSection";
+ import { MediaModelSection } from "./MediaModelSection";
+@@ -12,6 +13,7 @@ export function ProvidersSettingsPage({ section }: { section: SettingsSection })
+   const { t } = useTranslation("dashboard");
+   const items: SubnavItem[] = [
+     { section: "providers", label: t("provider_plans"), tier: "bleed" },
++    { section: "chatgpt-subscription", label: t("chatgpt_subscription"), tier: "constrained" },
+     { section: "default-models", label: t("settings_default_models"), tier: "constrained" },
+     { section: "asset-library", label: t("settings_asset_library"), tier: "constrained" },
+     { section: "endpoints", label: t("ce_section_title"), tier: "bleed", advanced: true },
+@@ -26,6 +28,8 @@ export function ProvidersSettingsPage({ section }: { section: SettingsSection })
+
+ function ProvidersSectionContent({ section }: { section: SettingsSection }) {
+   switch (section) {
++    case "chatgpt-subscription":
++      return <ChatGPTSubscriptionSection />;
+     case "default-models":
+       return <MediaModelSection />;
+     case "asset-library":
+diff --git a/frontend/src/components/pages/SystemConfigPage.test.tsx b/frontend/src/components/pages/SystemConfigPage.test.tsx
+index 097df16..3aaee7b 100644
+--- a/frontend/src/components/pages/SystemConfigPage.test.tsx
++++ b/frontend/src/components/pages/SystemConfigPage.test.tsx
+@@ -109,6 +109,17 @@ describe("SystemConfigPage", () => {
+     vi.spyOn(API, "listCredentials").mockResolvedValue({ credentials: [] });
+   });
+
++  it("从订阅旧链接进入供应商分区，断开后显示项目文本授权命令", async () => {
++    vi.spyOn(API, "getChatGPTSubscription").mockResolvedValue({ connected: true, email: "owner@example.org" });
++    const logout = vi.spyOn(API, "logoutChatGPTSubscription").mockResolvedValue({ revoked: true });
++    renderPage("/app/settings", "section=chatgpt-subscription");
++    expect(await screen.findByText("owner@example.org")).toBeVisible();
++    expect(screen.getByRole("link", { name: "默认模型" })).toHaveAttribute("href", "/app/settings?section=default-models");
++    await userEvent.click(screen.getByRole("button", { name: "断开 ChatGPT 连接" }));
++    expect(logout).toHaveBeenCalledOnce();
++    expect(await screen.findByText(/dramaflow.auth.chatgpt_cli login/)).toBeVisible();
++  });
++
+   it("厂商列表刚出现时切到默认模型，默认选中的厂商不会把用户带回详情", async () => {
+     // 在列表首次提交时点击，稳定复现目录响应和用户导航落在同一帧的情况。
+     let clicked = false;

@@ -117,25 +117,6 @@ def _save_private(path: Path, payload: Any) -> None:
             os.close(descriptor)
 
 
-def _proxy_options(proxy: str | None) -> dict[str, Any]:
-    if not proxy:
-        raise SubscriptionError("Configure ARCREEL_CHATGPT_SOCKS_PROXY to use ChatGPT subscription.")
-    try:
-        address = httpx.URL(proxy)
-        if (
-            address.scheme not in ("socks5", "socks5h")
-            or not address.host
-            or not address.port
-            or address.path not in ("", "/")
-            or address.query
-            or address.fragment
-        ):
-            raise ValueError
-        return {"proxy": address.copy_with(scheme="socks5h"), "trust_env": False, "follow_redirects": False}
-    except ValueError, httpx.InvalidURL:
-        raise SubscriptionError("ChatGPT requires a SOCKS5 proxy URL with a host and port.") from None
-
-
 def _openai_endpoint(value: object) -> str:
     if isinstance(value, str):
         try:
@@ -165,7 +146,7 @@ def _request(
     try:
         response = client.request(method, url, data=data, headers=headers)
     except httpx.HTTPError:
-        raise SubscriptionError(f"ChatGPT {action} could not connect through the configured SOCKS5 proxy.") from None
+        raise SubscriptionError(f"ChatGPT {action} could not connect to OpenAI.") from None
     if response.status_code != 200:
         try:
             code = response.json().get("error")
@@ -262,27 +243,19 @@ def _token_set(data: dict[str, Any], previous: _Tokens | None = None) -> _Tokens
 class SubscriptionSession:
     """Keep one account registration in the private state directory for this runtime."""
 
-    def __init__(self, state_dir: Path, proxy: str | None):
+    def __init__(self, state_dir: Path):
         self._state_dir = state_dir
         self._profile = state_dir / "session.json"
         self._host = state_dir / "host.json"
-        self._proxy = proxy
 
     @classmethod
     def from_environment(cls) -> SubscriptionSession:
         state = os.environ.get("ARCREEL_CHATGPT_STATE_DIR")
-        return cls(
-            Path(state).expanduser() if state else app_data_dir() / "runtime" / "chatgpt-subscription",
-            os.environ.get("ARCREEL_CHATGPT_SOCKS_PROXY"),
-        )
+        return cls(Path(state).expanduser() if state else app_data_dir() / "runtime" / "chatgpt-subscription")
 
-    def http_client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(
-            timeout=httpx.Timeout(None, connect=15, write=15, pool=15), **_proxy_options(self._proxy)
-        )
-
-    def _client(self) -> httpx.Client:
-        return httpx.Client(timeout=15, **_proxy_options(self._proxy))
+    @staticmethod
+    def _client() -> httpx.Client:
+        return httpx.Client(timeout=15, trust_env=False)
 
     @contextmanager
     def _locked(self) -> Generator[None]:
@@ -315,7 +288,7 @@ class SubscriptionSession:
         with self._locked():
             record = self._registration()
             return {
-                "configured": bool(self._proxy),
+                "configured": True,
                 "connected": bool(record and record.tokens and _PLAN_SCOPES.issubset(record.tokens.scopes)),
                 "email": record.email if record else None,
             }
@@ -324,7 +297,6 @@ class SubscriptionSession:
         return await run_sync_transaction(self._status)
 
     def _access_token(self) -> str:
-        _proxy_options(self._proxy)
         with self._locked():
             record = self._registration()
             if record is None or record.tokens is None or not _PLAN_SCOPES.issubset(record.tokens.scopes):
@@ -423,7 +395,6 @@ class SubscriptionSession:
         return await run_sync_transaction(self._logout)
 
     def begin_authorization(self, port: int) -> AuthorizationAttempt:
-        _proxy_options(self._proxy)
         if not 1 <= port <= 65535:
             raise SubscriptionError("Choose a valid loopback OAuth callback port.")
         with self._locked():

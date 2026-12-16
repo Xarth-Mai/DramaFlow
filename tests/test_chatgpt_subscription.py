@@ -5,7 +5,6 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import httpx2 as httpx
 import jwt
 import pytest
 from tests.http_capture import HttpMockRouter
@@ -17,7 +16,6 @@ TOKEN_URL = f"{ISSUER}/api/accounts/oauth/token"
 DISCOVERY_URL = f"{ISSUER}/.well-known/openid-configuration"
 JWKS_URL = f"{ISSUER}/.well-known/jwks.json"
 REVOKE_URL = f"{ISSUER}/api/accounts/oauth/revoke"
-PROXY_URL = "socks5h://username:private-password@127.0.0.1:1080"
 SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
 
 
@@ -51,8 +49,8 @@ def openai(http_mock: HttpMockRouter):
 
 
 def test_oauth_transfer_uses_pkce_and_keeps_vm_host_identity(tmp_path: Path, openai, http_mock: HttpMockRouter):
-    local = SubscriptionSession(tmp_path / "local", PROXY_URL)
-    remote = SubscriptionSession(tmp_path / "remote", PROXY_URL)
+    local = SubscriptionSession(tmp_path / "local")
+    remote = SubscriptionSession(tmp_path / "remote")
     auth = local.begin_authorization(8123)
     remote_id = parse_qs(urlsplit(remote.begin_authorization(8123).url).query)["ext_agent_host_id"]
     query = parse_qs(urlsplit(auth.url).query)
@@ -116,8 +114,8 @@ async def test_concurrent_refresh_rotates_once_and_logout_keeps_registration(tmp
         "access_token":"expired-access", "refresh_token":"previous-refresh", "id_token":"identity-token",
         "scopes":["offline_access","resource.invoke","chatgpt.tokens.use.direct"], "expires_at":1}}""")
     profile.chmod(0o600)
-    session = SubscriptionSession(state, PROXY_URL)
-    independent = SubscriptionSession(state, PROXY_URL)
+    session = SubscriptionSession(state)
+    independent = SubscriptionSession(state)
     refresh = http_mock.post(TOKEN_URL).respond(
         json={
             "access_token": "renewed-access",
@@ -156,52 +154,18 @@ async def test_concurrent_refresh_rotates_once_and_logout_keeps_registration(tmp
         await independent.access_token()
 
 
-def test_missing_proxy_fails_closed_without_leaking_proxy_credentials(tmp_path: Path):
-    with pytest.raises(SubscriptionError, match="ARCREEL_CHATGPT_SOCKS_PROXY"):
-        SubscriptionSession(tmp_path, None).http_client()
-    with pytest.raises(SubscriptionError) as error:
-        SubscriptionSession(tmp_path, "http://private-user:private-password@proxy.example:80").http_client()
-    assert "private" not in str(error.value)
-    assert error.value.__suppress_context__
+async def test_subscription_inspection_stays_local_until_model_selection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from dramaflow.auth.router import chatgpt_subscription_status
+    from dramaflow.auth.text_adapter import CHATGPT_SUBSCRIPTION_PROVIDER
+    from lib.config.resolver import ProviderModel
+    from lib.video_runtime.text import inspect_text_model_capabilities, resolve_subscription_text_spec
 
-
-@pytest.mark.asyncio
-@pytest.mark.local_port
-async def test_socks_proxy_receives_authenticated_hostname_and_rejection_does_not_fall_back(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    observed: list[tuple[bytes, bytes]] = []
-
-    async def accept(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        try:
-            _version, count = await reader.readexactly(2)
-            await reader.readexactly(count)
-            writer.write(b"\x05\x02")
-            await writer.drain()
-            _version, length = await reader.readexactly(2)
-            username = await reader.readexactly(length)
-            length = (await reader.readexactly(1))[0]
-            password = await reader.readexactly(length)
-            observed.append((username, password))
-            writer.write(b"\x01\x00")
-            await writer.drain()
-            version, command, _reserved, address_type = await reader.readexactly(4)
-            if address_type == 3:
-                length = (await reader.readexactly(1))[0]
-                address = await reader.readexactly(length)
-                port = await reader.readexactly(2)
-                observed.append((bytes((version, command, address_type)), address + port))
-            writer.write(b"\x05\x04\x00\x01\x00\x00\x00\x00\x00\x00")
-            await writer.drain()
-        finally:
-            writer.close()
-            await writer.wait_closed()
-
-    monkeypatch.setenv("NO_PROXY", "*")
-    async with await asyncio.start_server(accept, "127.0.0.1", 0) as proxy:
-        port = proxy.sockets[0].getsockname()[1]
-        session = SubscriptionSession(tmp_path, f"socks5h://test-user:test-password@127.0.0.1:{port}")
-        async with session.http_client() as client, asyncio.timeout(5):
-            with pytest.raises(httpx.ProxyError):
-                await client.get("https://must-not-resolve.test/")
-    assert observed == [(b"test-user", b"test-password"), (b"\x05\x01\x03", b"must-not-resolve.test\x01\xbb")]
+    monkeypatch.setenv("ARCREEL_CHATGPT_STATE_DIR", str(tmp_path / "subscription"))
+    selected = ProviderModel(CHATGPT_SUBSCRIPTION_PROVIDER, "sample-model")
+    capabilities = await inspect_text_model_capabilities(None, selected)
+    assert capabilities.endpoint == "openai-responses"
+    assert capabilities.provider_id == CHATGPT_SUBSCRIPTION_PROVIDER
+    assert not (tmp_path / "subscription").exists()
+    assert not (await chatgpt_subscription_status(include_models=False))["connected"]
+    with pytest.raises(SubscriptionError, match="Sign in with ChatGPT"):
+        await resolve_subscription_text_spec(selected)

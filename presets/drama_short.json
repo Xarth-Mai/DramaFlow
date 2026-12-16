@@ -16,7 +16,7 @@
   "providers": {
     "text": [
       {
-        "provider": "DeepSeek",
+        "provider": "deepseek",
         "models": ["deepseek-flash", "deepseek-v4-pro"]
       },
       {
@@ -25,7 +25,7 @@
       },
       {
         "provider": "chatgpt-subscription",
-        "note": "通过 OAuth 订阅接入 OpenAI Responses API（需配置 ARCREEL_CHATGPT_SOCKS_PROXY）"
+        "note": "通过 OAuth 订阅接入 OpenAI Responses API"
       }
     ],
     "image": [

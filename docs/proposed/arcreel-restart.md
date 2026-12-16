@@ -41,14 +41,14 @@ ArcReel 专属 `arcreel-hermes.service` 停止运行并取消开机自启，保�
 
 ## GPT 订阅网络边界
 
-GPT 代理范围按本阶段新增的 ChatGPT 订阅通道划定。发现文档和 JWKS、服务端实际发出的授权请求、Token 交换和刷新、模型目录、Responses SSE、撤销及任何新增 GPT 远程请求，都使用订阅专用的显式 SOCKS5 客户端。使用安全配置提供代理地址和可选用户名密码，优先 `socks5h://`，通过代理解析目标域名，并实际验证 SOCKS 握手提交的是目标主机名。复用上游已锁定的 `httpx` 和 `socksio`，关闭环境代理继承和直连回退，重试走同一出站路径。代理缺失、不可达或鉴权失败都应明确报错。浏览器打开的登录页面由浏览器联网，回环回调在本地接收；本地登录工具主动发出的 Token 交换和验证请求也使用指定代理。其他供应商与 ArcReel 本地请求保持原出站路径。日志、错误、命令及仓库不记录凭证或带密码的代理 URL。[上游依赖](https://github.com/ArcReel/ArcReel/blob/v0.39.0/pyproject.toml)
+ArcReel 不配置显式代理。订阅客户端关闭环境代理继承，网络出口由宿主机路由管理。日志、错误、命令及仓库不记录凭证
 
 ## 第一阶段验收
 
 - 干净的 Fork 按锁文件完成安装和构建。systemd 启停、重启和开机启用正常，回环与既有 HTTPS 入口健康，重启后同一 SQLite 数据根、项目状态和产物可回读
 - Agent Provider 留空，从原生工作台用一部短篇完成分集、角色与场景、剧本、分镜提示词、图片、视频、适用的音频处理和可播放成片，保存各阶段任务回执。用原生批次验证任务状态和重复提交行为
 - ChatGPT 订阅登录、账号可见模型、SSE 完成、实际 Schema、进程重启后读取凭证、自动轮换、并行刷新、退出和撤销均有证据。使用订阅 GPT 承担上条样片的文本任务，核对任务实际模型和订阅归属。授权或额度故障时没有 API Key 兜底调用
-- 用代理侧连接记录与实例侧出站观测核对上述 GPT 远端请求、远程 DNS 和 SOCKS5 身份验证。覆盖代理缺失、断开和认证失败，以及 SSE 断流、请求重试和 Token 刷新，核对无 GPT 目标直连、无本地目标 DNS 查询。至少验证一个既有 API 供应商在 GPT 代理断开后仍能按原路径工作
+- 核对容器运行环境无显式代理，离线检查订阅状态不触发远程请求
 - 逐项对照迁移前后的供应商、模型和端点绑定，记录只能依赖旧补丁的路由及处置结果。切换后核对共享服务及其可用性，按清单退役旧 ArcReel 和工厂，确认专属 Hermes 仍处于停用状态且部署与数据完整
 - 记录上游提交、Fork 完整差异、部署和数据布局、每项差异的原因、验证命令和结果。涉及正式生产切换的结论以现场验收记录为准
 
@@ -58,9 +58,9 @@ GPT 代理范围按本阶段新增的 ChatGPT 订阅通道划定。发现文档�
 
 曾在 `papersite` 的 `127.0.0.1:1242` 验证隔离实例。源码和依赖在 `/srv/arcreel-native/source`，配置在 `/etc/arcreel-native/runtime.env`，SQLite 与运行数据在 `/var/lib/arcreel-native`，由 `arcreel-native.service` 管理。先验证空库启动，再暂停隔离服务定向迁移旧供应商配置，迁移后 `/health` 返回官方提交，前端及认证、供应商和项目接口返回 `200`，SQLite `quick_check` 为 `ok`。新库的 Agent 凭证和项目均为零，使用旧补丁的 `h3-video-frames` 未进入原生可选模型，也未被迁入的默认配置引用。[systemd 验收单元](../../deploy/arcreel/arcreel-native.service)
 
-订阅功能已部署到隔离实例。29 项后端定向测试及 26 项前端测试通过，本地 SOCKS5 测试确认携带代理认证、提交目标域名、代理拒绝时无直连。隔离实例的订阅、供应商及系统配置接口均返回 `200`
+历史验收（专用代理方案已废止） 订阅功能已部署到隔离实例。29 项后端定向测试及 26 项前端测试通过，本地 SOCKS5 测试确认携带代理认证、提交目标域名、代理拒绝时无直连。隔离实例的订阅、供应商及系统配置接口均返回 `200`
 
-`papersite` 的 `sslocal.service` 原先通过 systemd `LoadCredential` 读取 `/srv/sslocal/config.json`，运行 Shadowsocks-rust 的 HTTP 代理。按要求保留原服务名、回环端口和 Shadowsocks 上游，通过 `/etc/systemd/system/sslocal.service.d/30-mixed.conf` 切换到 sing-box `1.14.7`，用受保护的 `/srv/sslocal/mixed.json` 同时提供 HTTP CONNECT 和 SOCKS5。先在临时回环端口测试，再切换 `7890`。正式端口用两种协议访问 OpenAI 授权发现文档和 GitHub API，四次均返回 `200`。原 unit 和配置仍可用于回退。ArcReel 已配置 `socks5h://127.0.0.1:7890`，订阅尚未登录。[sing-box 混合入口](https://sing-box.sagernet.org/configuration/inbound/mixed/)
+当时 `papersite` 的 `sslocal.service` 原先通过 systemd `LoadCredential` 读取 `/srv/sslocal/config.json`，运行 Shadowsocks-rust 的 HTTP 代理。按要求保留原服务名、回环端口和 Shadowsocks 上游，通过 `/etc/systemd/system/sslocal.service.d/30-mixed.conf` 切换到 sing-box `1.14.7`，用受保护的 `/srv/sslocal/mixed.json` 同时提供 HTTP CONNECT 和 SOCKS5。先在临时回环端口测试，再切换 `7890`。正式端口用两种协议访问 OpenAI 授权发现文档和 GitHub API，四次均返回 `200`。原 unit 和配置仍可用于回退。ArcReel 已配置 `socks5h://127.0.0.1:7890`，订阅尚未登录。[sing-box 混合入口](https://sing-box.sagernet.org/configuration/inbound/mixed/)
 
 公网已切到原生服务。通过 `/etc/systemd/system/arcreel-native.service.d/30-public-port.conf` 使新版监听原回环端口 `1241`，保持现有公网代理路由。旧 ArcReel 的任务均已终态，工厂队列为空，旧容器停止，工厂取消开机启动，原生服务已启用开机启动。沿用原管理员账号和密码，新实例使用独立会话签名密钥。公网 `/health` 返回 `01fe7fac5f88ce763e18ea6ebbc31cfb1335d2c8`，原登录、4 家自定义供应商和空 Agent 凭证均通过回读，默认文本供应商 `custom-3/hy4-flash` 真实试跑成功。真实订阅授权和 GPT 整链样片仍待验收
 

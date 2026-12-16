@@ -1,6 +1,6 @@
 # ArcReel 生产发布
 
-papersite 的 ArcReel 使用 Podman 镜像，运行数据保存在宿主机的 `/var/lib/arcreel-native`。进程沿用 `arcreel-native` 的 UID/GID。容器绑定回环端口 `1241` 并使用宿主网络，以保留已有 SOCKS5 代理和反代入口。现有 `runtime.env` 由服务器维护
+papersite 的 ArcReel 使用 Podman 镜像，运行数据保存在宿主机的 `/var/lib/arcreel-native`。进程沿用 `arcreel-native` 的 UID/GID。容器绑定回环端口 `1241` 并使用宿主网络，保留反代入口。容器关闭宿主代理环境变量透传，出站遵循宿主网络路由。现有 `runtime.env` 由服务器维护
 
 ## 构建、更新与发布
 

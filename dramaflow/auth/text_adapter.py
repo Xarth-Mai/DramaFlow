@@ -7,9 +7,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import cast
 
+import httpx2 as httpx
 from openai import AsyncOpenAI, Omit
 
-from dramaflow.auth.chatgpt_subscription import SubscriptionError, SubscriptionModel, SubscriptionSession
+from dramaflow.auth.chatgpt_subscription import API_BASE_URL, SubscriptionError, SubscriptionModel, SubscriptionSession
 from lib.backends.text_backends.base import TextCapability, TextGenerationRequest, TextGenerationResult
 from lib.backends.text_backends.openai_responses import OpenAIResponsesTextBackend
 from lib.capabilities.kernel import CapabilitySnapshot
@@ -39,10 +40,13 @@ async def resolve_subscription_text_spec(selected: ProviderModel) -> Subscriptio
     models = await session.list_models()
     if not any(model["slug"] == selected.model_id for model in models):
         raise SubscriptionError("The selected model is unavailable for the connected ChatGPT account")
-    snapshot = text_capability_snapshot(
+    return SubscriptionTextSpec(subscription_snapshot(selected), session)
+
+
+def subscription_snapshot(selected: ProviderModel) -> CapabilitySnapshot:
+    return text_capability_snapshot(
         selected.model_id, endpoint="openai-responses", entry=None, provider_id=selected.provider_id
     )
-    return SubscriptionTextSpec(snapshot, session)
 
 
 @dataclass(frozen=True)
@@ -56,10 +60,10 @@ class SubscriptionTextBackend:
         return {TextCapability.TEXT_GENERATION, TextCapability.STRUCTURED_OUTPUT, TextCapability.VISION}
 
     async def generate(self, request: TextGenerationRequest) -> TextGenerationResult:
-        http_client = await asyncio.to_thread(self.session.http_client)
+        http_client = await asyncio.to_thread(httpx.AsyncClient, timeout=httpx.Timeout(None, connect=15, write=15, pool=15), trust_env=False)
         async with AsyncOpenAI(
             api_key=self.session.access_token,
-            base_url="https://api.openai.com/v1",
+            base_url=API_BASE_URL,
             default_headers=cast(Mapping[str, str], {"OpenAI-Organization": Omit(), "OpenAI-Project": Omit()}),
             max_retries=0,
             http_client=http_client,

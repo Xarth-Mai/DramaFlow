@@ -1,9 +1,8 @@
 # ArcReel 原生部署重启与 ChatGPT 订阅接入
 
-Status: proposed
-Decision: open
+Status: archived
 
-原生基线之后的研发归档与能力恢复按单独路线推进。[历史能力恢复路线](arcreel-capability-recovery.md)
+原生基线之后的研发归档与能力恢复按单独路线推进。[历史能力恢复路线](../proposed/arcreel-capability-recovery.md)
 
 ## 目标与基线
 
@@ -69,3 +68,7 @@ ArcReel 不配置显式代理。订阅客户端关闭环境代理继承，网络
 生产订阅账号已完成 OpenAI 授权，凭证已导入 `papersite` 的 `arcreel-native` 服务账号。生产配置回读确认 SOCKS5 已配置、账号已连接，并返回 8 个可用模型。`gpt-6.2-sol` 首次试跑遇到订阅共享用量上限。2026-12-04 用户开启应用使用额外额度后，生产原生文本试跑通过 `chatgpt-subscription/gpt-6.2-sol` 调用 `openai-responses` 成功，用时 4.353 秒。扣费来源与整链样片待验收
 
 2026-12-04 修复线上 `custom-4/h3-video-prism` 回源配置。旧请求将参考图内嵌为 Data URI，供应商以 `422` 和 `image_url.url too_big` 拒绝。通过原生存储设置将公网基址设为 `https://arc.lunwen.pro`，固定验证路径自测通过。仅将该模型改为临时签名图片 URL 输入，补齐空缺的 `480p` 默认分辨率。单镜 `gpt-91384ee2/E1U16` 原生预检通过，重新提交后取得供应商任务 ID，三次参考图回源返回 `200`。任务 `6abd74d86ef749b6a3efce0d5b6b93e0` 成功，已写回 `reference_videos/E1U16.mp4`。`ffprobe` 确认 `854×480`、4 秒且有音轨，ArcReel 记录成本为 `0.06 CNY`
+
+## Archive Reason
+
+原生引擎已提供独立连接管理，移除下游订阅认证和文本适配器，部署与迁移按当前运行手册执行，见[当前决策](../implemented/arcreel-native-decoupling-refactor.md)

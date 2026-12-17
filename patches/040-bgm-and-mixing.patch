@@ -432,7 +432,7 @@ index d805928..0e1e2b6 100644
  
  __all__ = [
 diff --git a/server/services/presentation/final_cuts.py b/server/services/presentation/final_cuts.py
-index a8b69d6..83ef520 100644
+index a8b69d6..8b964fb 100644
 --- a/server/services/presentation/final_cuts.py
 +++ b/server/services/presentation/final_cuts.py
 @@ -9,8 +9,9 @@ from typing import Any
@@ -455,8 +455,8 @@ index a8b69d6..83ef520 100644
 +        description="是否烧入人物介绍浮层；省略时跟随 burn_subtitles（burn_subtitles=false 且显式传 true 可导出仅含人物介绍、无对白字幕的版本）",
 +    )
 +    allow_no_bgm: bool = Field(
-+        default=False,
-+        description="仅当用户明确要求无配乐成片时传 true；短剧默认必须先用共享 BGM 库配乐",
++        default=True,
++        description="审片及有意留白可无配乐；项目明确要求配乐时传 false。已放置音乐始终校验授权与完整性",
 +    )
 +    allow_unaligned_subtitles: bool = Field(
 +        default=False,

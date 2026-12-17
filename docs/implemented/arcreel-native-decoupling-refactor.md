@@ -14,23 +14,22 @@ Status: implemented
 
 ### 架构边界与目录职责
 
-- `upstream.lock`：固定已验证的上游仓库地址与完整 Commit SHA（`4dbdbc1ac9e2030d781b037d50b6966b4c4ab7b4`）
-- `dramaflow/`（26 文件、4,259 行）：独立 Python 增强包，承载全部可抽离业务逻辑，以 uv workspace 成员 `packages/dramaflow` 标准导入接入，禁用运行时 Monkey Patching
-  - `dramaflow/auth/`：ChatGPT 订阅 OAuth、CLI、Responses 文本后端适配与 FastAPI 路由
+- `upstream.lock`：固定已验证的上游仓库地址与完整 Commit SHA（`75bdd0c91f51b90033cf9b85dcf260b6277de2a4`）
+- `dramaflow/`：独立 Python 增强包，承载全部可抽离业务逻辑，以 uv workspace 成员 `packages/dramaflow` 标准导入接入，禁用运行时 Monkey Patching
   - `dramaflow/providers/`：MiniMax Voice Design 后端注册辅助与 H3 Prism 策略参数
-  - `dramaflow/director/`：整集导演构思上下文侧车持久化与 `ScriptWriter.prompt()` 注入、原文对白锁定、多镜头/时码/语速/V3 提示词确定性校验
+  - `dramaflow/director/` 管理发声预算和临时参考帧，导演判断见专业 Skills
   - `dramaflow/speech/`：原生短剧发声准入策略、FunASR `fa-zh` CPU 强制对齐引擎与对齐服务
   - `dramaflow/bgm/`：共享 BGM 目录检索、授权与成片音频 QC、同盘硬链接登记、Agent 工具声明（适配 `ToolRisk`）
   - `dramaflow/management/`：项目级生产暂停闸门、Hermes 远程制作管理工具（`get_production_status` / `manage_production`）
-- `skills/`（12 文件、353 行）：独立影视专业知识 Skills（`dramaflow-directing`、`dramaflow-h3-production`、`dramaflow-bgm-scoring`、`dramaflow-delivery-qc`），装配至上游 `agent_runtime_profile/.agents/skills/`，由原生 `profile_manifest` 自动发现、物化并保留项目级修改
-- `prompts/`（13 文件、353 行）：最小必要资产与分集提示词模板覆写（角色四视图、场景平面+四向视图、道具多视角、`episode_plan` 短剧规则、`reference_video/unit.md` 与独立 `director/episode_direction.md`）
+- `skills/`：独立影视专业知识 Skills（`dramaflow-directing`、`dramaflow-h3-production`、`dramaflow-bgm-scoring`、`dramaflow-delivery-qc`），装配至上游 `agent_runtime_profile/.agents/skills/`，由原生 `profile_manifest` 自动发现、物化并保留项目级修改
+- `prompts/` 覆写分集、资产、画风与参考生视频模板
 - `presets/drama_short.json`：短剧生产预设
-- `Hermes/`（5 文件、132 行）：外部制作管理 Agent 资产（`SOUL.md`、`skills/arcreel-manager/SKILL.md`、`config.example.yaml`、`run.sh`），已切至上游 `get_pending_items` 与 `get_episode_source`
+- `Hermes/`：外部制作管理 Agent 资产（`SOUL.md`、`skills/arcreel-manager/SKILL.md`、`config.example.yaml`、`run.sh`），已切至上游 `get_pending_items` 与 `get_episode_source`
 - `patches/`（8 个有序补丁）：仅承担模块注册、函数调用、参数透传、协议修复与最小 UI 接入，详见 [patches/README.md](../../patches/README.md)
-- `scripts/arcreel_build.py`（411 行）：可重复执行的上游获取、装配、补丁严格校验（`git apply --check`）、测试、镜像构建与上游更新演练工具
+- `scripts/arcreel_build.py`：可重复执行的上游获取、装配、补丁严格校验（`git apply --check`）、测试、镜像构建与上游更新演练工具
 - `deploy/arcreel/`：锁定依赖 `uv.lock`（199 包，含 `dramaflow`、`funasr`、`torch+cpu`、`torchaudio+cpu`）、systemd 单元、发布与回滚文档，直接复用上游官方 `Dockerfile`
 
-### 全量能力迁移矩阵（基于 `78cdd396..d5df21b6` 309 个文件与 `429caaf6` 对比）
+### 历史迁移矩阵（基于 `78cdd396..d5df21b6` 309 个文件与 `429caaf6` 对比）
 
 | 能力领域 | 原实现规模与状态 | 目标形态 | 保留/删改理由 | 验证方式 |
 | --- | --- | --- | --- | --- |
@@ -42,7 +41,7 @@ Status: implemented
 | ChatGPT 订阅认证与 Responses 文本接入 | `lib/infra/chatgpt_subscription.py`、`scripts/chatgpt_subscription.py`、`video_runtime/text.py`、路由与前端 | 抽离至 `dramaflow/auth/`；上游留最小调用点与 `ChatGPTSubscriptionSection` 前端 | 集中维护 OAuth、SOCKS5、JWKS、刷新与登出，降低上游摩擦 | `test_chatgpt_subscription.py` 与容器路由实测 |
 | 声明式供应商协议修复与 MiniMax 别名/Voice Design | 签名音频 `encoding: "url"`、`resume_video` 空输入修复、MiniMax 别名与 `trace_id`、`minimax-voice-design` | `MiniMaxVoiceDesignBackend` 与 H3 Prism 策略迁入 `dramaflow/providers/`；协议修复以 `010-provider-and-auth.patch` 保留；模型上限与单价沿用原生配置 | 线上 SparkCine H3 Prism 与 TokenHub Voice Design 强依赖，避免 422 与续跑崩溃 | 端点校验、签名中继、Voice Design 单测 |
 | 剧情短剧声音策略与角色音色绑定 | `character_voice.py`、`audio_utils.py`、`narration_delivery.py`、`speech_composition`、`reference_video_tasks.py` | 核心准入策略迁入 `dramaflow/speech/narration_admission.py`；上游通过 `020-speech-and-subtitles.patch` 融合 `with_staged_reference_audio` 与新版 `utterances` | 维持 H3 默认参考音频、原生对白/心声归属与防漂移校验，保留其他模式 TTS | 声音策略、参考音频校验与角色绑定测试 |
-| FunASR `fa-zh` CPU 强制字幕对齐 | `lib/speech/subtitle_alignment.py`（775 行）+ `speech_presentation.py` / `presentation_read_model.py` / `presentations.py` / `planner_media.py` / `generation_tasks.py` | 引擎与对齐服务抽离至 `dramaflow/speech/`；上游在 `020-speech-and-subtitles.patch` 保留最小调用点与 `/realign` 路由 | 保持剧本唯一文本源、实音对齐、缓存复用与显式降级标记 | `test_subtitle_alignment.py` + 《小福宝》E1U7 实音对齐与烧录验证 |
+| FunASR `fa-zh` CPU 强制字幕对齐 | `lib/speech/subtitle_alignment.py`+ `speech_presentation.py` / `presentation_read_model.py` / `presentations.py` / `planner_media.py` / `generation_tasks.py` | 引擎与对齐服务抽离至 `dramaflow/speech/`；上游在 `020-speech-and-subtitles.patch` 保留最小调用点与 `/realign` 路由 | 保持剧本唯一文本源、实音对齐、缓存复用与显式降级标记 | `test_subtitle_alignment.py` + 《小福宝》E1U7 实音对齐与烧录验证 |
 | 共享 BGM 素材库、QC 与人声频带侧链闪避 | `shared_catalog.py`、`qc.py`、`shared_bgm.py`、`ffmpeg_render.py` | 目录、QC、登记与 Agent 工具（适配 `ToolRisk`）抽离至 `dramaflow/bgm/`；上游在 `040-bgm-and-mixing.patch` 留 `shared_id`、工具挂接与混音参数 | 保持 80 首跨项目硬链接曲库、−1.8 dBFS 限幅与人声闪避 | `test_shared_catalog_and_qc.py` + EP01 成片渲染与音频 QC |
 | Hermes 外部制作管理与 `api_key_purpose` | `Hermes/`、`bc5f7e290a41_api_key_purpose.py`、`production_pause.py`、`production_management.py`、`remote.py`、`auth.py` | `Hermes/` 迁至主仓顶层并切至 `get_pending_items`；工具与暂停逻辑迁入 `dramaflow/management/`；Alembic 新增空 merge revision `d8f1c3a4b9e2` 合流 `b44a905102ad` 与 `bc5f7e290a41` | 保护生产库迁移路径与 `production_manager` 令牌隔离 | 生产库只读副本 Alembic 升级与 Remote MCP 权限测试 |
 | 前端与配置瘦身 | 下游改动 47 个 `frontend/src` 与 6 个 E2E 快照 | 删除旧工作流面板/脚本预览、无用 fixture、E2E 旧快照及已被上游覆盖的 `res.blocked`；在 `060-skills-and-frontend.patch` 仅保留订阅 UI、Voice Design UI、整段故事板入口、`recorded` 类型与 BGM 工具名 | 显著降低前端升级冲突，不另建第二套前端 | 前端 `tsc --noEmit` 与 `vite build`（5,075 模块） |
@@ -79,6 +78,24 @@ Status: implemented
 - 旧版和新版均使用项目 v23，早期 v23 已完成原文迁移但仍内嵌时间线修订。对这类项目只执行上游剪辑迁移，保留现有 v2 时间线，不重复执行原文迁移。升级及回滚注意事项见[部署说明](../../deploy/arcreel/README.md)
 - 本地验收使用 `scripts/arcreel_build.py` 的 `check-patches`、`test` 与迁移专项回归。合成 v22 和早期 v23 样本均能保留参考生视频开关、读取历史浮层并在二次启动跳过迁移。前端复用本地依赖完成类型检查、Vite 构建与设置及剪辑用例，未验证生产数据或付费生成
 
-## 2026-12-16 订阅入口与网络
+## 原生 Agent 与稀疏参考
 
-Agent 登录沿用上游各引擎的认证流程。项目文本订阅保留独立凭证和适配器，在原生供应商设置中显示本地连接状态，模型选择复用默认模型页面。能力检查不加载凭证，实际选择订阅模型时验证会话和模型目录。移除专用代理，由宿主机管理出站。订阅后端 3 项与设置页 6 项测试通过，未验证两类凭证互通
+2026-12-17 以 DramaFlow `5f3fa103` 和 ArcReel `75bdd0c91` 为基线。优先采用 Agent 判断、原生能力、专业知识和最小必要代码。历史迁移矩阵记录此前验收范围，本节覆盖订阅、导演场记和默认故事板的旧决策
+
+- Studio 默认剧情参考生视频，Hermes 通过 drama_short 创建项目。DeepSeek Flash 是默认文本模型，媒体预设按已启用的原生供应商及模型唯一匹配，否则沿用全局设置。外部首次开工从调用者连接中选择原生 Codex，缺失或歧义时返回问题，已有会话保持原引擎
+- 创作使用 manage_episode、get_episode_script 和 patch_episode_script 的原子写入与修订冲突处理。编剧按授权区分小说和定稿。通过 delegate_task 异步派发独立工作，审片角色受原生只读工具限制。委派、模型消费及发布分别遵循授权范围
+- 正式剧本是单元依据。普通单元直接引用已确认资产。正文单独一行 `[Keyframe] 描述` 使用原生分镜图任务为该单元生成一幅构图，独立调度。已有图片用 `[Keyframe: 文件名] 用途`，仅访问项目 keyframes 下的图片。extract_reference_frame 从当前版本提取指定帧，以来源单元、版本及实际微秒命名，过期版本不能再次解析。低分辨率参考按比例缩放至 Prism 最小短边，语义参考不保证精确首尾帧
+- 默认不生成整板，旧项目保留 grid_storyboard 及原模式、历史版本和剪辑数据。原生图生视频和首尾帧另走既有路径。角色和对白通过原生标记、绑定、发声预算和实际预览核对，不把小说引号自动锁为对白
+- 保留角色音色、字幕实音对齐、共享音乐授权、自动闪避及人物介绍。配乐按剧情决定，已放置的音乐始终核验。未完成事项随审片版说明，正式交付以实际音画、剧情与项目要求验收
+
+装配及回归入口为 `scripts/arcreel_build.py`，专项用例见 [test_agent_first.py](../../tests/test_agent_first.py)。[历史模型迁移](../../deploy/arcreel/README.md#历史文本模型迁移)仅在隔离副本验证，实际生产质量和额度消耗留待正常授权后的制作观察
+
+### 2026-12-17 离线验收
+
+- 上游从 `4dbdbc1a` 前进 5 次提交，覆盖多轨剪辑、会话审批、资产库、大厅和设置。执行 `python3 scripts/arcreel_build.py upstream-check` 核对官方 main，返回 `compatible_patches`，装配 8 个补丁、4 个 Skills 和 13 个模板
+- [补丁统计](../../patches/README.md)按应用到上游的行数计算，从新增 4,136、删除 665 变为新增 3,903、删除 655。030 增加了按单元引用与取帧接入，同时维持旧整板路径，新增行从 1,404 变为 1,447。主要精简发生在独立增强包，删除订阅认证、导演侧车、State + Delta 和格式准入
+- `python3 scripts/arcreel_build.py test --workdir tmp/df17-qa` 通过下游 29 项、原生回归 353 项和端点契约 59 项。初次发现旧整板未绑定，限定稀疏模式后重新装配通过。追加 33 项原生项目、部分放行和能力检查，以及 2 项正式剧本修订冲突、稀疏任务和 Hermes 连接选择测试
+- Studio 的 StudioLobby、StudioProjectSettings、VoiceSampleButton 和 EditTracks 共 40 项 Vitest 通过。使用构建镜像中的生产前端构建检查交付包
+- 历史样本 `research/fengtian-stall-script-plan.json` 两个多镜头单元通过渲染，复核两句对白、两位角色音频顺序和无对白段。音频路径为模拟数据，取帧用合成视频，版本与迁移检查采用隔离样本。覆盖字幕对齐缓存、音乐授权和 FFmpeg 混音，未跑真实历史媒体、生产数据库、线上认证、实际付费生成或完整成片验收
+- 原生 Studio 继承用户的引擎连接。首次由 Hermes 启动才按预设选择 Codex。切换前需核对原生登录、DeepSeek 和媒体模型配置，备份数据库与项目目录，处理旧路由，另行授权迁移。保留历史账单和调用标识，未触碰生产凭证
+- 本地镜像 `localhost/dramaflow-arcreel:agent-first-75bdd0c9-verified` 的 ID 为 `dc8c01d4e1fa918d5e1527cad07c9bd5b780f7f63e2020a56908793b4b718f49`。断网且无宿主挂载的临时容器通过预设和工具注册断言，Uvicorn 启动后 `/health` 返回 ok，Studio 首页返回 HTTP 200 并包含 HTML。Podman 的 OCI 格式忽略 Dockerfile 的 HEALTHCHECK，托管环境需单独核对探针。工作区未提交，构建标记 `75bdd0c9+df-5f3fa103-dirty` 不能唯一识别镜像

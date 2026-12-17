@@ -1,11 +1,11 @@
 ---
 name: dramaflow-delivery-qc
-description: Mandatory DramaFlow footage review, seam boundary inspection, FunASR forced-aligned subtitle verification, full decode audit, and prompt review checklist. Load before accepting footage, cutting, repairing, or delivering any episode final cut.
+description: DramaFlow footage review, seam boundary inspection, FunASR forced-aligned subtitle verification, full decode audit, and prompt review checklist. Load before accepting footage, cutting, repairing, or delivering any episode final cut.
 ---
 
 # DramaFlow Footage Review & Delivery QC Standard
 
-This skill is **mandatory** before formal episode delivery. It defines visual, continuity, forced-aligned subtitle, audio mix, and technical decode acceptance gates. Burned-subtitle final cuts must not ship until every spoken unit passes FunASR `fa-zh` forced alignment (`render_final_cut` blocks unaligned units on the server).
+Apply the checks relevant to the current cut and delivery requirements. It defines visual, continuity, forced-aligned subtitle, audio mix, and technical decode acceptance gates. Burned-subtitle final cuts must not ship until every spoken unit passes FunASR `fa-zh` forced alignment (`render_final_cut` blocks unaligned units on the server).
 
 - Deep footage review criteria (causality, stillness drift, defects, report format): [references/footage-review-criteria.md](references/footage-review-criteria.md).
 - Character first-appearance Lower-Third overlay rules: [references/character-intro.md](references/character-intro.md).
@@ -27,7 +27,8 @@ Before selecting ranges or correcting picture, consult [editing and finishing](r
    `python3 .agents/skills/dramaflow-delivery-qc/scripts/audit_media.py "$(command -v ffprobe)" "$(command -v ffmpeg)" <qc-input.json>`
    Verify decode integrity, resolution, frame rate, audio streams, and duration tolerance for all selected versions and the exported final cut.
 5. **Minimal targeted repair & timeline seam audit**:
-   - After inspecting takes with `inspect_video_units`, call `record_unit_observation` with the actual `video_version`, verified `seam_frame_s`, and `outcome_timestamps_s` so downstream seams and next-episode handoffs inherit observed reality.
-   - Run `audit_episode_continuity(episode=N, timeline_id=...)` before delivery to audit real timeline `source_in`/`source_out`/`basis_version` seams, catch stale observations after video regeneration, and ensure no required action outcome was trimmed off.
+   - Check the selected version and actual source_in/source_out on the timeline. Reinspect changed cuts for lost outcomes, speech and mismatched hands, poses, wardrobe, props, light and information
    - Grade defects by impact: `critical` (wrong identity, lost plot beat, wrong action outcome, knowledge leak, voice mismatch -> block unit), `major` (action jump, prop trait/custody conflict, spatial axis error, stale seam -> targeted local repair), `minor` (non-critical background detail -> log), `creative` (valid staging variation -> accept).
-   - **Edit-first salvage**: when only part of a take drifts (e.g. tail artifacts), trim usable footage on the timeline and bridge with reaction/insert shots whenever full dialogue and narrative causality stay intact; re-run `audit_episode_continuity` so the `Selected` closing state reflects what actually survived the cut. Route true source defects to the earliest faulty stage. Any cut with unresolved `critical`/`major` plot, speech, or alignment defects must be labeled a review cut, never a formal deliverable.
+   - **Edit-first salvage**: when only part of a take drifts (e.g. tail artifacts), trim usable footage on the timeline and bridge with reaction/insert shots whenever full dialogue and narrative causality stay intact. Route true source defects to the earliest faulty stage. Any cut with unresolved `critical`/`major` plot, speech, or alignment defects must be labeled a review cut, never a formal deliverable.
+
+A review export may omit music or use allow_unaligned_subtitles=true while timing is being repaired. Label outstanding items. For delivery check the required first-appearance character introductions, dialogue against the locked script, voice, mix, rights and full decode

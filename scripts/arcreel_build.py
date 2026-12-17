@@ -139,6 +139,7 @@ def _assemble_dramaflow_package(target_dir: Path) -> None:
         pkg_dir / "dramaflow",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
     )
+    shutil.copy2(ROOT / "presets" / "drama_short.json", pkg_dir / "dramaflow" / "drama_short.json")
     shutil.copy2(ROOT / "pyproject.toml", pkg_dir / "pyproject.toml")
     shutil.copy2(ROOT / "README.md", pkg_dir / "README.md")
 
@@ -185,9 +186,6 @@ def _assemble_prompts(target_dir: Path) -> list[str]:
     applied: list[str] = []
     for src in sorted(PROMPTS_DIR.rglob("*.md")):
         rel = src.relative_to(PROMPTS_DIR)
-        if rel.parts[0] == "director":
-            # Standalone template for dramaflow.director, not an upstream override.
-            continue
         dest = templates_root / rel
         if rel.parts[0] == "style":
             # Additive DramaFlow curated style templates under style/.
@@ -324,7 +322,7 @@ def cmd_check_patches(args: argparse.Namespace) -> int:
 
 
 def cmd_test(args: argparse.Namespace) -> int:
-    work = args.workdir
+    work = args.workdir.resolve()
     if not (work / ".dramaflow-build.json").is_file():
         prepare(output_dir=work, commit=args.commit)
     sync_cmd = ["uv", "sync", "--locked"] if (work / "uv.lock").is_file() and not args.no_locked else ["uv", "sync"]
@@ -350,6 +348,10 @@ def cmd_test(args: argparse.Namespace) -> int:
         "tests/unit/test_edit_video_review_contract.py",
         "tests/unit/test_image_review_contract.py",
         "tests/unit/server/routers/agent/test_assistant_routes.py",
+        "tests/integration/lib/script/test_blank_script.py",
+        "tests/integration/lib/script/test_script_batch_edit.py",
+        "tests/integration/lib/generation/test_generation_queue_batches.py",
+        "tests/integration/server/services/tasks/test_execute_reference_video_task.py",
         "tests/integration/lib/script/reference_video/test_reference_unit_request_projection.py",
         "tests/integration/server/services/presentation/test_timeline_final_cut.py",
         "tests/integration/server/mcp/test_remote_mcp.py",
@@ -371,7 +373,7 @@ def cmd_test(args: argparse.Namespace) -> int:
 
 
 def cmd_build_image(args: argparse.Namespace) -> int:
-    work = args.workdir
+    work = args.workdir.resolve()
     meta = prepare(output_dir=work, commit=args.commit, sync_uv_lock=True, refresh_uv_lock=args.refresh_lock)
     _run(["uv", "lock", "--check"], cwd=work)
     tag = args.tag or f"localhost/dramaflow-arcreel:{meta['build_id']}"

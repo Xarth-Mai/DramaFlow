@@ -275,7 +275,7 @@ async def check_drama_final_cut_requirements(
     revision: int,
     narration: Any,
     burn_subtitles: bool,
-    allow_no_bgm: bool = False,
+    allow_no_bgm: bool = True,
     allow_unaligned_subtitles: bool = False,
     require_jianying_license: bool = False,
     timeline_duration_seconds: float | None = None,

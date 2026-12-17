@@ -1,6 +1,6 @@
 # DramaFlow · Continuity & Script Supervision Upgrade
 
-Status: implemented
+Status: archived
 Baseline: DramaFlow `7682e7e0` / ArcReel `429caaf6`
 
 ## Background
@@ -29,3 +29,7 @@ DramaFlow 已在 `7682e7e0` 补齐了导演、镜头语言、表演、场记与�
 - **候选上游演练**：`python3 scripts/arcreel_build.py upstream-check --commit b7d3c55fe7ee` 返回 `status: "compatible_patches"`
 - **历史真实素材零付费回放**：在 `tmp/xiaofubao_validation/projects/fubao-ep01-native-replay-20261209` 隔离副本上对第 1 集时间线 `tl-889b79d7`（6 clips，末镜 `E1U12` v1）执行 `audit_timeline_seams()` 与第 1→2 集跨集承接，结果 `findings=0`、`handoff_truth_level="selected"`
 - **未执行项**：按零付费边界未发起新的真实 H3 付费视频生成，生产指标对比待授权单集实拍验收
+
+## Archive Reason
+
+计划、观察和剪辑状态已由正式剧本、实际版本和时间线承接，移除独立 State + Delta 写入和语义审查工具，见[当前决策](../implemented/arcreel-native-decoupling-refactor.md)

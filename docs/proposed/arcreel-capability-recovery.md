@@ -3,7 +3,7 @@
 Status: proposed
 Decision: accepted
 
-以当前 ArcReel Fork 和原生生产工作流为工程基线。当前生产继续使用 systemd，内置 Agent 保留上游实现，能力恢复沿用原生的项目、工作台、任务和时间线。历史实验、失败和方法论持续积累。旧 Hermes 编排、外部车间主管、额外 Agent 和旧补丁退出新流水线。[原生部署与订阅](arcreel-restart.md) [研发资料及证据](../../research/README.md)
+以当前 ArcReel Fork 和原生生产工作流为工程基线。当前生产继续使用 systemd，内置 Agent 保留上游实现，能力恢复沿用原生的项目、工作台、任务和时间线。历史实验、失败和方法论持续积累。旧 Hermes 编排、外部车间主管、额外 Agent 和旧补丁退出新流水线。[原生部署与订阅](../archived/arcreel-restart.md) [研发资料及证据](../../research/README.md)
 
 ## 甲方最新生产基准
 

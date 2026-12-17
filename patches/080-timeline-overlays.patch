@@ -1234,23 +1234,23 @@ index 610c371..c5b3810 100644
 
  export const ISSUE_LIST_HEADING_ID = "edit-view-issues-title";
 diff --git a/frontend/src/components/studio/edit/EditStage.tsx b/frontend/src/components/studio/edit/EditStage.tsx
-index 5f2c9b1..6e06d7a 100644
+index 4977f55..554fcc5 100644
 --- a/frontend/src/components/studio/edit/EditStage.tsx
 +++ b/frontend/src/components/studio/edit/EditStage.tsx
-@@ -234,6 +234,9 @@ function Preview({ player, view, aspect }: { player: PreviewPlayer; view: EditVi
-   const opacity = active ? fadeOpacity(active, player.t) : 1;
-   const showImage = active?.isImage && active.url;
+@@ -274,6 +274,9 @@ function Preview({ player, view, aspect }: { player: PreviewPlayer; view: EditVi
+   // 先解构：attachStage 交给 ref，其余字段才是渲染用的状态。
+   const { active, attachStage, buffering } = player;
    const gap = active && !active.isImage && (!active.key || player.t >= active.pictureEnd) && player.t < active.holdStart;
 +  const activeOverlays = (view.readout.overlays ?? []).filter(
 +    (ov) => ov.status === "visible" && ov.start !== null && ov.end !== null && player.t >= ov.start && player.t < ov.end,
 +  );
    const subtitle = view.media.schedule.subtitles.find((item) => player.t >= item.start_us / 1e6 && player.t < (item.start_us + item.duration_us) / 1e6);
    const layout = subtitleLayout(aspect);
-   const clip = active ? view.readout.clips.find((item) => item.id === active.clipId) : null;
-@@ -260,6 +263,21 @@ function Preview({ player, view, aspect }: { player: PreviewPlayer; view: EditVi
-         {gap ? (
-           <div className="absolute inset-0 flex items-center justify-center text-sm">{t("edit_view_stage_gap")}</div>
-         ) : null}
+   return (
+@@ -292,6 +295,21 @@ function Preview({ player, view, aspect }: { player: PreviewPlayer; view: EditVi
+             <div className="absolute inset-0 flex items-center justify-center text-sm">{t("edit_view_stage_gap")}</div>
+           ) : null}
+         </div>
 +          {activeOverlays.map((ov) => (
 +            <div
 +              key={ov.id}
@@ -1270,10 +1270,10 @@ index 5f2c9b1..6e06d7a 100644
            <p
              data-testid="edit-player-subtitle"
 diff --git a/frontend/src/components/studio/edit/EditTracks.tsx b/frontend/src/components/studio/edit/EditTracks.tsx
-index c2a8538..f731c49 100644
+index cf9cc8d..e57bd29 100644
 --- a/frontend/src/components/studio/edit/EditTracks.tsx
 +++ b/frontend/src/components/studio/edit/EditTracks.tsx
-@@ -343,6 +343,15 @@ export function EditTracks({ view, player }: { view: EditView; player: PreviewPl
+@@ -408,6 +408,15 @@ export function EditTracks({ view, player }: {
                );
              })}
            </Lane>
@@ -1286,6 +1286,6 @@ index c2a8538..f731c49 100644
 +              ) : null)}
 +            </Lane>
 +          )}
-           <Lane label={t("edit_track_music")} className="h-9">
+           <Lane label={t("edit_track_music")} className="h-11">
              {readout.bgm.map((item) => {
                const active = gesture && gesture.id === item.id ? bgmMoved(item, gesture.kind, gesture.dx / pps, duration) : null;

@@ -1339,28 +1339,56 @@ index cf0ca09..b834b5e 100644
 +
  __all__ = ["get_presentation_bundle_service", "get_presentation_read_model", "router"]
 diff --git a/server/routers/projects/projects.py b/server/routers/projects/projects.py
-index 0492737..8b9c7dd 100644
+index cdc404c..7ab7974 100644
 --- a/server/routers/projects/projects.py
 +++ b/server/routers/projects/projects.py
-@@ -254,7 +254,7 @@ async def create_project(
+@@ -238,6 +238,20 @@ async def create_project(
+             candidate_project.update(normalized_reasoning)
+             await validate_project_text_reasoning(candidate_project)
+
++        from dramaflow.preset import SHORT, short_defaults
++
++        content_mode = req.content_mode or ("drama" if req.generation_mode is None else "narration")
++        route = req.generation_mode or ("reference_video" if content_mode == "drama" else "storyboard")
++        defaults = {}
++        short = content_mode == "drama" and route == "reference_video"
++        if short:
++            defaults = await short_defaults(async_session_factory)
++            for key in req.model_fields_set:
++                defaults.pop(key, None)
++            if "video_backend" in req.model_fields_set or "video_provider_r2v" in req.model_fields_set:
++                defaults.pop("video_provider_r2v", None)
++                defaults.pop("model_settings", None)
++
+         def _sync():
+             manager = get_project_manager()
+             title = (req.title or "").strip()
+@@ -255,7 +269,6 @@ async def create_project(
                      )
                  style_prompt = resolve_template_prompt(req.style_template_id)
  
 -            content_mode = req.content_mode or "narration"
-+            content_mode = req.content_mode or ("drama" if req.generation_mode is None else "narration")
              if content_mode == "ad":
                  if req.default_duration is not None:
                      raise HTTPException(status_code=400, detail=_t("ad_no_default_duration"))
-@@ -286,19 +286,23 @@ async def create_project(
+@@ -283,25 +296,30 @@ async def create_project(
+                 else validated_episode_target_duration(req.episode_target_duration, _t)
+             )
+
+-            extras = {field: value for field in _PROJECT_BACKEND_FIELDS if (value := getattr(req, field))}
++            if short and "episode_target_duration" not in req.model_fields_set:
++                episode_target_duration = SHORT["episode_target_duration_seconds"]
++            extras = defaults.copy()
++            extras.update({field: value for field in _PROJECT_BACKEND_FIELDS if (value := getattr(req, field))})
              extras.update(normalized_reasoning)
              if req.model_settings is not None:
                  extras["model_settings"] = req.model_settings
 -            extras["generation_mode"] = req.generation_mode
-+            extras["generation_mode"] = req.generation_mode or (
-+                "reference_video" if content_mode == "drama" else "storyboard"
-+            )
++            extras["generation_mode"] = route
 +            if extras["generation_mode"] == "reference_video" and content_mode != "ad":
 +                extras["grid_storyboard"] = req.grid_storyboard
+             if req.from_idea:
+                 extras["from_idea"] = True
              if speech_rate is not None:
                  extras[SPEECH_RATE_FIELD] = speech_rate
              try:

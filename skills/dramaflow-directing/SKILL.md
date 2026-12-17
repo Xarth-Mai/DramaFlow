@@ -1,16 +1,16 @@
 ---
 name: dramaflow-directing
-description: Mandatory DramaFlow short-drama directing standards covering episode directing context, motivated protagonist voice-over cadence, dynamic vocal layering, English prompt authoring, asset sheet specs, lasting character costume derivatives, and rolling production. Load before episode planning, script writing, script patching, asset sheet review, or multi-episode progression.
+description: DramaFlow short-drama directing standards covering episode directing context, motivated protagonist voice-over cadence, dynamic vocal layering, English prompt authoring, asset sheet specs, lasting character costume derivatives, and rolling production. Load before episode planning, script writing, script patching, asset sheet review, or multi-episode progression.
 ---
 
 # DramaFlow Short-Drama Directing & Rolling Production Standard
 
-This skill is **mandatory** for all DramaFlow short-drama projects. It defines directing methodology, narrative coverage, vocal cadence, asset specifications, and rolling production strategy decoupled from upstream tool contracts. Follow the corresponding native skill for platform tool invocations and risk approvals.
+Use this guide for directing methodology, narrative coverage, vocal cadence, asset specifications, and rolling production strategy decoupled from upstream tool contracts. Follow the corresponding native skill for platform tool invocations and risk approvals.
 
 ## 1. Whole-Episode Directing Context & Incremental Writing
 
 - Before writing, read the episode source text, project overview, registered assets, and prior episode closing state to establish core dramatic pressure, character goals, obstacles, choices, consequences, audience perspective, and information gaps.
-- Maintain a single shared creative basis across incremental `write_script` / `patch_episode_script` batches:
+- Maintain a single shared creative basis across incremental `patch_episode_script` batches:
   - **Narrative coverage**: cover every causal event, reveal, and reversal in the source without dropping consequences; merge redundant exposition.
   - **Space and axis**: anchor every angle to approved set geography, entrances, landmarks, and practical lights; keep camera axis and screen direction consistent.
   - **Character continuity**: track on-screen/off-screen presence, posture, wardrobe, prop custody, and emotional arc; inherit exact closing states across batches and episodes.
@@ -25,12 +25,12 @@ This skill is **mandatory** for all DramaFlow short-drama projects. It defines d
 - **Character model sheet (4-view, 16:9 seamless neutral gray)**: left ~40% is a large front head close-up (crown, ears, chin); right side shows same-scale, same-ground-line full-body front, exact 90-degree side, and back views. Clearly show the anatomical side and attachment point of any permanently worn item.
 - **Lasting costume / age / form derivatives**: compare episode wardrobe against registered character sheets. For a lasting outfit change, age shift, or major makeup change, register a `derivative` asset under that base character (cite a distinct temporary label with `target` pointing to the base character) instead of fighting the base sheet in text. Distinct people must use `register` even if they look similar; keep transient dirt, wetness, or wounds in shot prose.
 - **Scene set sheet (5-view, 16:9)**: left half true vertical overhead layout; right half 2x2 eye-level four-direction views from the same origin, establishing entrances, landmarks, elevation, routes, and shared practical light direction.
-- **Prop sheet (7-view, seamless neutral gray)**: front, back, left, right, top, bottom, and three-quarter front views in a single stable default state showing openings, attachment points, and contact surfaces; stage state changes (opening, breaking, scattering) in storyboards.
+- **Prop sheet (7-view, seamless neutral gray)**: front, back, left, right, top, bottom, and three-quarter front views in a single stable default state showing openings, attachment points, and contact surfaces; stage state changes (opening, breaking, scattering) in the shot.
 
 ## 3. Automated Rolling Production Strategy
 
 - Drive execution from `get_pending_items` and real dependencies—never wait for an entire episode or batch to finish before starting ready downstream work:
-  - **Advance independent units immediately**: once assets and voice samples are ready for a unit, proceed directly to storyboard, video generation, and footage review; isolate local failures to the affected unit without blocking peers.
+  - **Advance independent units immediately**: once assets and voice samples are ready for a unit, proceed directly to video generation, and footage review; isolate local failures to the affected unit without blocking peers.
   - **Parallel cross-episode preparation**: while the current episode waits on rendering or review, advance independent script writing, asset sheets, and voice samples for the next episode.
   - **Reuse first**: strictly reuse approved assets, storyboards, and video versions; perform targeted local repairs only for concrete defects to control retries and spend.
   - **Respect authorization boundaries**: progress automatically within user-authorized scope without pausing for routine creative choices, and never bypass cost estimates or risk approvals.
@@ -39,7 +39,11 @@ This skill is **mandatory** for all DramaFlow short-drama projects. It defines d
 
 - At breakdown, a reveal or a dependent seam, consult [story and continuity](references/story-and-continuity.md). Carry the changed fact, its proof and the resulting state into the affected shot
 - When establishing a look, changing story time or reviewing sheets, consult [visual development and lighting](references/visual-development-and-lighting.md). Inherit approved choices elsewhere
-- **Digital script supervision (State + Delta)**: before writing batch 1 (and whenever staging or continuity changes), call `save_episode_direction` to persist the unified `episodes/ep_N/direction.json` with sparse continuity facts:
-  - Record `character_proportions` (relative height/build/age and optional `lineup_ref` only when frequently co-framed or in physical contact) and `scene_maps` (entrances, fixed landmarks, light source, camera axis, and acoustic boundaries such as through-door hearing).
-  - Record minimal `unit_contracts` (`seam_type`: `independent | same_scene | continuous_action | time_jump | scene_change`, anatomical left/right hand & worn-item state, prop traits/custody, `perception_cues` before any new `character_knowledge`, and `completed_actions`). Inherit unchanged facts instead of restating them; only emit deltas for motivated changes.
-  - Cross-episode handoff automatically prioritizes confirmed `Selected` (timeline) -> `Observed` (matching current video version) -> `Planned` state; call `audit_episode_continuity` to catch deterministic contradictions before generation.
+
+## Working in the native runtime
+
+- Read the source as material. For a confirmed screenplay keep locked wording, speaker, events and reveal order. For a novel adapt within scope, condense repetition and distinguish quotations from speech
+- Direct the episode before writing. Keep the playable action, cuts, camera, sound and necessary seam facts in the formal units. Use a project note only for decisions needed across episodes
+- Use manage_episode(action="create") only for a missing episode, start_blank_script only when it has no script. Read get_episode_script, send insert/update batches with its revision as base_revision to patch_episode_script. Preserve stable IDs. On conflict reread and merge only your changes. Delegate to write_script only for authorized auxiliary generation
+- Within explicit Codex authorization, use delegate_task for substantial independent work such as next-episode analysis or blind review. Share intent and scope, assign disjoint edits and use completion wakeups. The lead owns shared decisions, merges and final review
+- Compare the actual selected take and timeline cut with the next opening. Check anatomical hand, prop ownership, weight, eyeline, axis, lighting, what each person knows and who speaks. Keep confirmed identity as the anchor across cuts

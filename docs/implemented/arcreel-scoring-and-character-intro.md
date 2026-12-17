@@ -24,7 +24,7 @@ Baseline: DramaFlow `67f7b824` / ArcReel `429caaf6`
   - 统一呈现链路：Web 预览（`EditTimelinePlayer.tsx` 舞台 Lower-Third 叠层 + `EditTimelineTracks.tsx` `Intro` 轨道）、MP4 成片（同一次 FFmpeg `subtitles` 滤镜渲染独立 `IntroTitleL/R` 与 `IntroSubL/R` ASS 样式，支持 `burned_subtitles` / `overlays_only` / `no_subtitles` 三种独立缓存产物，保留 `burn_subtitles=false` 纯净画面语义）、剪映草稿（独立 `人物介绍` 文本轨）
 
 ### 4. 后期交付准入与 Skills 升级
-- [qc.py](../../dramaflow/bgm/qc.py)：使用真实时间线时长替换占位时长，要求存在有效落在 `[0, duration_us)` 内的 BGM 片段，`allow_no_bgm=True` 不跳过已使用曲目的完整性/指纹/授权核查，区分含对白单元呈现缺失与静音单元，并统一覆盖 Agent `render_final_cut`、HTTP `POST .../final-cut` 及剪映草稿 `TimelineJianyingDraftService._checked()`（`require_jianying_license=True`）
+- [qc.py](../../dramaflow/bgm/qc.py)：使用真实时间线时长替换占位时长，仅在项目要求配乐且传入 `allow_no_bgm=False` 时要求存在有效落在 `[0, duration_us)` 内的 BGM 片段，`allow_no_bgm=True` 不跳过已使用曲目的完整性/指纹/授权核查，区分含对白单元呈现缺失与静音单元，并统一覆盖 Agent `render_final_cut`、HTTP `POST .../final-cut` 及剪映草稿 `TimelineJianyingDraftService._checked()`（`require_jianying_license=True`）
 - [dramaflow-bgm-scoring](../../skills/dramaflow-bgm-scoring/SKILL.md)、[bgm-scoring.md](../../skills/dramaflow-bgm-scoring/references/bgm-scoring.md)、[dramaflow-delivery-qc](../../skills/dramaflow-delivery-qc/SKILL.md) 与 [character-intro.md](../../skills/dramaflow-delivery-qc/references/character-intro.md) 全部更新为英文专业规范
 
 ## Verification Evidence

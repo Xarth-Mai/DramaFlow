@@ -4,9 +4,8 @@ This reference applies when writing, previewing or repairing H3 video prompts. T
 
 ## Choose the active format
 
-- Identify the actual input roles first. Use the [base-mode guide](https://github.com/MiniMax-AI/MiniMax-H3/blob/199b7d0e1fd95e7b3eafa8c15eca692534142427/skills/h3-prompt-writing/references/base-en.txt) for text, first frame, first-and-last frames, or last frame. Respectively establish the timeline, start from the supplied composition, connect both endpoints, or converge to the supplied ending. The three writing sections are `integrated_multimodal_description`, `overall_soundscape` and `non_diegetic_music`
-- Segment storyboards are full-reference inputs. Use the [Ref2VA guide](https://github.com/MiniMax-AI/MiniMax-H3/blob/199b7d0e1fd95e7b3eafa8c15eca692534142427/skills/h3-prompt-writing/references/ref-en.txt). Keep the V3 editor sections and locked cuts. ArcReel projects them into the six Ref2VA sections, compiles the subject and attachment labels and renders the speech cues. The detail should follow shot complexity and dialogue capacity within the active endpoint budget
-- Return only the requested artifact. Translate descriptive prose when needed and preserve field names, approved asset names and tags. Preserve the original language of spoken words and required visible text
+- Follow the current model’s input roles. In multi-image mode explain the purpose of each visual anchor. Only request an exact first or last frame through a supported frame slot
+- Match detail to shot complexity. Preserve confirmed cuts and spoken words, allow flexible prose and intentional silence
 
 ## Prepare a self-contained unit
 

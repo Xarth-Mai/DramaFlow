@@ -1,13 +1,13 @@
 ---
 name: dramaflow-bgm-scoring
-description: Mandatory DramaFlow shared licensed BGM catalog selection, dramatic spotting, speech-band sidechain ducking mix baseline, and timeline BGM quality audit. Load before editing or rendering any short-drama final cut.
+description: DramaFlow shared licensed BGM catalog selection, dramatic spotting, speech-band sidechain ducking mix baseline, and timeline BGM quality audit. Load before editing or rendering any short-drama final cut.
 ---
 
 # DramaFlow Narrative BGM Scoring & Mixing Standard
 
-This skill is **mandatory** for short-drama editing and final-cut delivery. Unless the user explicitly requests a music-free cut, never skip scoring or render a bare mechanical timeline (`render_final_cut` enforces BGM presence and licensing on the server; `export_jianying_draft` enforces Jianying redistribution licensing). Full spotting methodology, leitmotif planning, hit-point math, and mix verification: [references/bgm-scoring.md](references/bgm-scoring.md).
+Score to the story by default. Leave space for silence, dialogue and practical sound. Check placed music rights, including redistribution for Jianying. Full spotting methodology, leitmotif planning, hit-point math, and mix verification: [references/bgm-scoring.md](references/bgm-scoring.md).
 
-## Mandatory Narrative Scoring Steps
+## Narrative scoring
 
 1. **Read story, footage, and timeline together**: inspect the formal script, directing context, actual footage, aligned speech positions, and current timeline (`get_timeline(view="detail")`). Call `get_timeline(view="bgm")` first—it returns the full semantic profile (`category`, `moods`, `intensity`, `segments`, `key_transitions`, attribution) of tracks already registered in the project so you can reuse established leitmotifs across episodes instead of picking random tracks every episode.
 2. **Spot by narrative arc, not by video unit**: divide the episode into dramatic movements (foreshadowing, escalation, reveal, reversal, tenderness, comedic contrast, cliffhanger). Never blanket the entire runtime mechanically and never assign one track per H3 unit.
@@ -19,4 +19,4 @@ This skill is **mandatory** for short-drama editing and final-cut delivery. Unle
    - Set clip `volume` to `0.40–0.50` under normal dialogue/voice-over, `0.55–0.70` on speechless climaxes or cliffhangers, and `0.30–0.38` under whispers, with `0.3–1.0`s fades and zero unintended overlap. If legacy footage already contains baked-in music, never mute dialogue clips—shorten or avoid timeline BGM over that span.
    - Note that web preview and Jianying drafts share base volume and fades; dynamic speech-window ducking is applied during final-cut MP4 rendering.
 
-Leave local rests uncovered on the timeline. For a wholly unscored episode, use `allow_no_bgm=true` only for an explicit user request on a supporting render interface. Missing scoring work stays pending. Existing cue licenses and files still require checks
+Leave intentional rests uncovered. For a project that requires music, set allow_no_bgm=false on final delivery. Report unfinished scoring on review cuts. Verify rights and file integrity for all placed music

@@ -2,8 +2,8 @@
 
 DramaFlow 是 ArcReel 增强版的唯一下游研发主仓库，采用「ArcReel 官方固定版本源码 + DramaFlow 独立增强包 + 最小必要补丁集」架构，不再长期同步维护完整定制 Fork
 
-- 上游版本锁定：[upstream.lock](upstream.lock)（当前固定 `ArcReel/ArcReel` `4dbdbc1ac9e2030d781b037d50b6966b4c4ab7b4`）
-- 独立 Python 增强包：`dramaflow/`（`auth`、`providers`、`director`、`speech`、`bgm`、`management`）
+- 上游版本锁定：[upstream.lock](upstream.lock)（当前固定 `ArcReel/ArcReel` `75bdd0c91f51b90033cf9b85dcf260b6277de2a4`）
+- 独立 Python 增强包：`dramaflow/`（`providers`、`director`、`speech`、`bgm`、`management`）
 - 独立影视制作 Skills：`skills/`（`dramaflow-directing`、`dramaflow-h3-production`、`dramaflow-bgm-scoring`、`dramaflow-delivery-qc`，装配进上游 `agent_runtime_profile/.agents/skills/` 由原生 `profile_manifest` 自动物化）
 - 最小必要模板覆写与预设：`prompts/`、[drama_short.json](presets/drama_short.json)
 - 外部制作管理 Agent：[Hermes/](Hermes/README.md)（Arc 喵，使用原生 `get_pending_items` 与 `production_manager` 令牌）
@@ -12,6 +12,12 @@ DramaFlow 是 ArcReel 增强版的唯一下游研发主仓库，采用「ArcReel
 - 部署、迁移与回滚说明：[deploy/arcreel/README.md](deploy/arcreel/README.md)
 - 架构 Spec 与历史研发资料：[arcreel-native-decoupling-refactor.md](docs/implemented/arcreel-native-decoupling-refactor.md)、[research/README.md](research/README.md)
 - [影视专业制作升级与验收记录](docs/proposed/dramaflow-cinematic-production-upgrade.md)
+
+## 短剧创作
+
+原生 Codex 负责整集导演、分批写入正式剧本、审片与剪辑，DeepSeek Flash 处理项目文本任务。普通单元用确认资产直出 H3 多镜头视频，复杂调度可用单元关键帧或实际视频取帧。已有整段故事板项目保留原模式
+
+[原生工作流与兼容性](docs/implemented/arcreel-native-decoupling-refactor.md) · [配置迁移](deploy/arcreel/README.md#历史文本模型迁移)
 
 ## 常用命令
 

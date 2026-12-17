@@ -1,18 +1,11 @@
-"""Tests for DramaFlow director context injection, V3 validation, Agent Profile sync, and Hermes contracts."""
-
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from dramaflow.director import (
-    EpisodeDirectionContext,
-    build_script_writer_director_context,
-    load_episode_direction,
-    save_episode_direction,
-    source_quotations,
-    validate_reference_video_units,
-)
+import pytest
+
+from dramaflow.director import DraftViolation, validate_dialogue_load, validate_native_drama_speech
 from dramaflow.management.tools import PRODUCTION_MANAGEMENT_TOOLS
 from lib.agent.profile_manifest import enumerate_profile_files, sync_profile_to_project
 from lib.episode.episode_source_commands import EpisodeSource
@@ -70,44 +63,6 @@ def _make_drama_project(tmp_path: Path) -> tuple[ProjectManager, str]:
     return pm, name
 
 
-def test_director_context_injects_into_upstream_script_writer_prompt(tmp_path: Path):
-    pm, name = _make_drama_project(tmp_path)
-    project_path = pm.get_project_path(name)
-    project = pm.load_project(name)
-
-    direction = EpisodeDirectionContext(
-        narrative_goal="揭示主角发现玉镯异常并识破掌柜试探",
-        space_and_lighting=["客栈大堂主光源来自南侧木门逆光，机位保持在柜台东侧轴线"],
-        character_states=["姜小满左腕紧贴玉镯，神色警觉"],
-        key_action_handoffs=["承接第1集末低头握镯姿势，抬头直视掌柜"],
-    )
-    saved = save_episode_direction(project_path, 2, direction)
-    assert saved.is_file()
-    assert load_episode_direction(project_path, 2)["narrative_goal"] == direction.narrative_goal
-
-    source_text = "掌柜眯起眼问道：“你手腕上戴的是什么？”\n姜小满退后半步，冷声道：“与你无关。”"
-    quotes = source_quotations(source_text)
-    assert [q.text for q in quotes] == ["你手腕上戴的是什么？", "与你无关。"]
-
-    ctx = build_script_writer_director_context(pm, name, project, 2, source_text)
-    assert "揭示主角发现玉镯异常并识破掌柜试探" in ctx
-    assert "E1U01" in ctx  # prior episode closing handoff
-    assert "你手腕上戴的是什么？" in ctx
-    assert "Native inner monologue" in ctx
-
-    # Verify upstream ScriptWriter.prompt() receives DramaFlow director context directly
-    snapshot = EpisodeSource(episode_id=2, text=source_text, revision="rev-1", source_kind="novel")
-    writer = ScriptWriter(pm, name, snapshot, task_id="task-1", redo=None)
-    prompt = writer.prompt()
-    assert "揭示主角发现玉镯异常并识破掌柜试探" in prompt
-    assert "你手腕上戴的是什么？" in prompt
-    assert "Previous episode closing handoff state" in prompt
-    assert "Character voice-over" in prompt
-    assert "vocal layering" in prompt
-    for fact in (*direction.space_and_lighting, *direction.character_states, *direction.key_action_handoffs):
-        assert fact in prompt
-
-
 def test_native_writer_preserves_listening_without_saved_direction(tmp_path: Path):
     pm, name = _make_drama_project(tmp_path)
     source = EpisodeSource(episode_id=2, text="姜小满听完，没有回答。", revision="r2", source_kind="novel")
@@ -117,32 +72,11 @@ def test_native_writer_preserves_listening_without_saved_direction(tmp_path: Pat
     assert "bridge non-dialogue" not in prompt
 
 
-def test_deterministic_validators_catch_legacy_narration_and_dialogue_overload(tmp_path: Path):
-    pm, name = _make_drama_project(tmp_path)
-    project = pm.load_project(name)
-
-    bad_units = [
-        {
-            "unit_id": "E2U01",
-            "duration_seconds": 4,
-            "source_text": "掌柜问道：“你是谁？”",
-            "text": "@[客栈大堂]内，{无归属旧式旁白。}\n@[掌柜]{你是谁？}",
-        }
-    ]
-    problems = validate_reference_video_units(project, bad_units, source_text="掌柜问道：“你是谁？”")
-    codes = {p["code"] for p in problems}
-    assert "native_drama_speech_required" in codes
-
-    overload_units = [
-        {
-            "unit_id": "E2U02",
-            "duration_seconds": 4,
-            "source_text": "姜小满开口说道。",
-            "text": "@[客栈大堂]内，@[姜小满]平静站立。\n@[姜小满]{" + "这一段台词实在太长了根本不可能在四秒内说完" * 4 + "}",
-        }
-    ]
-    overload_problems = validate_reference_video_units(project, overload_units, source_text="姜小满开口说道。")
-    assert any(p["code"] == "dialogue_overload" for p in overload_problems)
+def test_native_speech_admission():
+    with pytest.raises(DraftViolation, match="旁白"):
+        validate_native_drama_speech("U1", "{无归属旧式旁白。}")
+    with pytest.raises(DraftViolation, match="超过"):
+        validate_dialogue_load("U1", "@[掌柜]{" + "这段台词实在太长了" * 10 + "}", 4, "zh", 7)
 
 
 def test_dramaflow_skills_materialize_and_preserve_project_customizations(tmp_path: Path):

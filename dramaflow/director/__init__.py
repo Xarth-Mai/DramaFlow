@@ -1,109 +1,57 @@
-"""DramaFlow directing context, continuity supervision, source dialogue fidelity, and V3/H3 deterministic validation."""
+"""Speech admission for native reference video."""
 
-from dramaflow.director.continuity import (
-    ActionPhase,
-    CharacterActionState,
-    CharacterProportion,
-    ContinuityFinding,
-    ContinuityStateSnapshot,
-    EpisodeContinuityLedger,
-    ObservedUnitState,
-    PropState,
-    RepairStage,
-    SceneSpatialMap,
-    SeamType,
-    SelectedUnitState,
-    Severity,
-    TruthLevel,
-    UnitContinuityContract,
-    audit_timeline_seams,
-    merge_character_state,
-    merge_prop_state,
-    merge_state,
-    resolve_episode_continuity_states,
-)
-from dramaflow.director.director_validation import (
-    canonicalize_v3_shot_headings,
-    validate_v3_storyboard_prompt,
-)
-from dramaflow.director.episode_direction import (
-    EpisodeDirectionContext,
-    build_script_writer_director_context,
-    direction_context_path,
-    extract_episode_continuity_ledger,
-    load_episode_direction,
-    record_unit_observation_in_direction,
-    save_episode_direction,
-    summarize_prior_episode_closing,
-    validate_reference_video_units,
-)
-from dramaflow.director.source_dialogue import (
-    SourceQuotation,
-    render_locked_dialogue,
-    source_quotations,
-    trace_locked_dialogue,
-)
-from dramaflow.director.v3_validation import (
-    DraftViolation,
-    DraftViolations,
-    assert_dialogue_preserved,
-    dialogue_speakers,
-    dialogue_spoken_seconds,
-    format_dialogue_line,
-    is_verbatim_source_anchor,
-    normative_lines,
-    validate_dialogue_load,
-    validate_native_drama_speech,
-    validate_source_text_anchor,
-    validate_unit_text,
-)
+from lib.script.reference_video.text_parser import NATIVE_VOICE_TAGS, line_speech_marks
+from lib.speech.speech_rate import estimate_spoken_seconds
 
-__all__ = [
-    "ActionPhase",
-    "CharacterActionState",
-    "CharacterProportion",
-    "ContinuityFinding",
-    "ContinuityStateSnapshot",
-    "DraftViolation",
-    "DraftViolations",
-    "EpisodeContinuityLedger",
-    "EpisodeDirectionContext",
-    "ObservedUnitState",
-    "PropState",
-    "RepairStage",
-    "SceneSpatialMap",
-    "SeamType",
-    "SelectedUnitState",
-    "Severity",
-    "SourceQuotation",
-    "TruthLevel",
-    "UnitContinuityContract",
-    "assert_dialogue_preserved",
-    "audit_timeline_seams",
-    "build_script_writer_director_context",
-    "canonicalize_v3_shot_headings",
-    "dialogue_speakers",
-    "dialogue_spoken_seconds",
-    "direction_context_path",
-    "extract_episode_continuity_ledger",
-    "format_dialogue_line",
-    "is_verbatim_source_anchor",
-    "load_episode_direction",
-    "merge_character_state",
-    "merge_prop_state",
-    "merge_state",
-    "normative_lines",
-    "record_unit_observation_in_direction",
-    "render_locked_dialogue",
-    "resolve_episode_continuity_states",
-    "save_episode_direction",
-    "source_quotations",
-    "summarize_prior_episode_closing",
-    "trace_locked_dialogue",
-    "validate_dialogue_load",
-    "validate_native_drama_speech",
-    "validate_reference_video_units",
-    "validate_source_text_anchor",
-    "validate_unit_text",
-    "validate_v3_storyboard_prompt",
-]
+SPEECH_OVERFLOW_TOLERANCE = 0.20
+
+
+class DraftViolation(ValueError):
+    def __init__(self, message: str, *, code: str, params: dict) -> None:
+        super().__init__(message)
+        self.code = code
+        self.params = params
+
+
+def normative_lines(text: str) -> list[tuple[str, str, str]]:
+    result: list[tuple[str, str, str]] = []
+    for line in text.splitlines():
+        result.extend((mark.delivery, mark.speaker, mark.text) for mark in line_speech_marks(line))
+    return result
+
+
+def validate_native_drama_speech(label: str, text: str) -> None:
+    if any(delivery not in NATIVE_VOICE_TAGS for delivery, _, _ in normative_lines(text)):
+        raise DraftViolation(
+            f"{label} 含旧式独立旁白。请保留必要信息，为发声指定角色并改用原生发声，或由画面表达。",
+            code="native_drama_speech_required",
+            params={"label": label},
+        )
+
+
+def dialogue_spoken_seconds(text: str, language: object, speech_rate_override: float | None = None) -> float:
+    language = language if isinstance(language, str) else None
+    return sum(estimate_spoken_seconds(line[2], language, speech_rate_override) for line in normative_lines(text))
+
+
+def validate_dialogue_load(
+    label: str,
+    text: str,
+    duration_seconds: int,
+    language: object,
+    speech_rate_override: float | None = None,
+) -> None:
+    spoken = dialogue_spoken_seconds(text, language, speech_rate_override)
+    budget = duration_seconds * (1 + SPEECH_OVERFLOW_TOLERANCE)
+    if spoken > budget:
+        raise DraftViolation(
+            f"{label} 的台词念完约需 {spoken:.1f} 秒，超过该 unit 的 {duration_seconds} 秒（上限 {budget:.1f} 秒）",
+            code="dialogue_overload",
+            params={
+                "label": label,
+                "spoken": f"{spoken:.1f}",
+                "duration": duration_seconds,
+                "tolerance": f"{SPEECH_OVERFLOW_TOLERANCE:.0%}",
+                "budget": f"{budget:.1f}",
+            },
+        )

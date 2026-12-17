@@ -27,7 +27,7 @@ git -C "$HERMES_HOME/arcreel-official-skills" checkout --detach 469b04b2a93f57ff
 
 ## 项目投递
 
-- `create_project(production_preset="drama_short")` 落实 `drama / reference_video / grid_storyboard=true`、默认 9:16、75 秒、7 字/秒、`reference_audio` 和 `post_production`。独立 TTS 不在管理工作流中启动。文本、图像、视频、音色设计及引擎沿用 ArcReel 有效配置。为新项目当前的参考生视频模型登记原生 480p 偏好，开工前核对模型的分辨率能力和实际宫格能力；宫格格数随现有生成策略，完成导出由内置 Agent 保留字幕。未设置独立的 `episode_target_units`。
+- `create_project(production_preset="drama_short")` 默认使用剧情参考生视频、关闭整段故事板、9:16、75 秒、7 字/秒、角色参考音频与视频原声。项目文本用 DeepSeek Flash，按原生供应商配置解析 Image 2.5S、H3 Prism 480p 和 MiniMax Voice Design。首次开工默认请求 Codex，已有会话沿用原引擎。额度消耗与付费生成遵循用户授权
 - 长文件优先用 ArcReel WebUI 上传原件，再交项目 name 给 Hermes 开工。能直接从文件构造请求的客户端可为 `upload_source` 发送 `file_base64`。原生 SourceLoader 负责格式、大小和可提取文本，整本转换时沿用原件备份，逐集原件保留在 `source/raw/episode_<id>/`。Hermes 的纯对话工具没有任意聊天附件到 MCP 请求的字节透传能力，不用模型搬运大文件。扫描件或疑似提取不全时请先核对准确文本。
 - 首次委派使用项目级固定幂等键，后续消息使用同一会话和调用者提供的稳定键。暂停标记保存在 ArcReel 数据库。暂停时保留已派发任务和产物，队列跳过该项目，终态通知只写会话记录。对已开始的供应商调用继续接收结果。恢复使用明确的 `resume` 请求。等待供应商的正常任务无需 Hermes 轮询或重复唤醒。
 - 独立的费用和待处理事项工具（`get_pending_items`、`get_episode_source`）保留估算、订阅和账本口径，替代已退役的 `get_workflow_plan`。查历史交付时用待处理事项确认完成，再用时间线和项目文件核对产物

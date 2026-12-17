@@ -56,3 +56,17 @@ Image 2.5 的 8 张上限依据本账号出图记录：Sunburst 的 9 张请求 
 ## 实音字幕
 
 ArcReel 内置 FunASR `fa-zh`（38M、FP32 CPU）本地强制对齐，以正式剧本为唯一字幕文本来源、实际单元音频为时间戳依据，不再依赖外部 Faster Whisper 子进程。默认使用 2 个推理线程、单任务推理并发，权重按需加载并在进程内复用，持久化存放在 `ARCREEL_SUBTITLE_MODEL_DIR`（缺省为 `$ARCREEL_DATA_DIR/models/funasr`，容器更新不重复下载）。可用 `ARCREEL_SUBTITLE_THREADS` 调整线程数，或设 `ARCREEL_SUBTITLE_ALIGNMENT=off` 关闭自动对齐。对齐结果按媒体内容指纹、发声文本指纹与模型版本缓存于 `subtitles/timing/`，重复导出、改样式或调 BGM 不再重复推理；对齐失败时自动回退原生估算字幕并标记待检查，可通过 `/api/v1/projects/{project_name}/presentations/{resource_type}/{resource_id}/realign` 局部重跑
+
+## 历史文本模型迁移
+
+仅在获得生产变更授权后安排停写和切换。先排空任务、确认没有在途 Agent、备份完整数据根和 SQLite 数据库，验证可恢复性。在装配目录对隔离副本运行下列命令，参数分别指向数据库文件与数据根内的 projects 子目录
+
+```sh
+uv run python -m dramaflow.migrate_text /copy/arcreel.db /copy/projects
+uv run python -m dramaflow.migrate_text /copy/arcreel.db /copy/projects --apply
+uv run python -m dramaflow.migrate_text /copy/arcreel.db /copy/projects
+```
+
+默认只读。复核旧供应商引用、原生 Codex 连接和 DeepSeek Flash 可用性，再执行第二条。仅替换全局及项目三个文本设置中指向 chatgpt-subscription 的值，保留其他显式选择、历史会话、调用与计费记录。遇到旧 Agent 供应商引用先核对原生连接。每个项目独立原子写入，跨项目与数据库无统一事务，失败后丢弃副本重新复制或修复后重跑，末次结果应无待迁移项
+
+核对旧启动脚本、环境变量和凭证挂载已无调用方后再单独撤销旧凭证。原生 Codex 在 ArcReel 设置登录，旧订阅凭证不导入、不复用。回滚恢复匹配的旧镜像和整套数据快照

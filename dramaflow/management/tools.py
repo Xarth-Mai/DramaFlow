@@ -7,6 +7,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from dramaflow.management.production_pause import set_production_paused
+from dramaflow.preset import SHORT
+from lib.db.repositories.agent_connection_repo import AgentConnectionRepository
 from lib.episode.episode_sources import SourceOrigin, episode_source_origin, whole_source_files
 from server.agent_runtime.driver import EngineError
 from server.agent_runtime.session_manager import UnrecordedMessageError
@@ -29,6 +31,7 @@ class ManageProductionRequest(BaseModel):
     action: Literal["start", "advance", "pause", "resume", "guide"]
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
     client_key: str | None = Field(default=None, min_length=1, max_length=80)
+    engine_kind: str | None = Field(default=SHORT["agent_engine"], description="首次开工的原生引擎，null 继承全局配置")
     instruction: str | None = Field(default=None, min_length=1, max_length=12000)
 
     @model_validator(mode="after")
@@ -173,12 +176,28 @@ async def manage_production(
             stats = await services.queue.get_task_stats(project)
             if stats["queued"] or stats["running"]:
                 return _problem("production_waiting", "原生队列仍有排队或执行中的任务")
+        connection_id = None
+        if args.action == "start" and args.engine_kind:
+            async with services.sessions() as db:
+                connections = await AgentConnectionRepository(db).list_for_user(caller.user_id)
+            matches = [c for c in connections if c.engine_kind == args.engine_kind]
+            selected = next((c for c in matches if c.is_active), None)
+            if selected is None and len(matches) != 1:
+                return _problem("agent_connection_unavailable", f"请在原生设置中选定 {args.engine_kind} 连接")
+            connection_id = (selected or matches[0]).id
         if paused:
             async with services.sessions() as db:
                 await set_production_paused(db, project, False)
         try:
             result = await assistant.send_or_create(
-                project, args.instruction or "", session_id=args.session_id, client_key=client_key
+                project,
+                args.instruction or "",
+                session_id=args.session_id,
+                client_key=client_key,
+                source_kind_provided=connection_id is not None,
+                source_kind="direct" if connection_id is not None else None,
+                connection_id_provided=connection_id is not None,
+                connection_id=connection_id,
             )
         except EngineError, TimeoutError:
             detail = "请查询原会话回执与连接状态，重试时复用同一幂等键"

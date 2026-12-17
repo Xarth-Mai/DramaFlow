@@ -778,7 +778,7 @@ index 4e88a8c..d428d02 100644
      except IntegrityError as exc:
          raise HTTPException(status_code=409, detail=_t("api_key_name_exists", name=body.name)) from exc
 diff --git a/server/services/project/entry.py b/server/services/project/entry.py
-index e7a43c0..1abfb02 100644
+index e7a43c0..e25f4e4 100644
 --- a/server/services/project/entry.py
 +++ b/server/services/project/entry.py
 @@ -71,6 +71,11 @@ class CreateProjectToolRequest(BaseModel):
@@ -788,13 +788,19 @@ index e7a43c0..1abfb02 100644
 +    grid_storyboard: bool = Field(default=False, description="参考生视频项目是否生成整段故事板")
 +    production_preset: Literal["drama_short"] | None = Field(
 +        default=None,
-+        description="可选生产预设；drama_short 自动配置短剧参考生视频、整段故事板、9:16、75 秒目标与原生人声",
++        description="可选生产预设；drama_short 自动配置短剧参考生视频、按需参考、9:16、75 秒目标与原生人声",
 +    )
      aspect_ratio: str = Field(default="9:16", description="画面比例，如 9:16、16:9")
      default_duration: int | None = Field(
          default=None, gt=0, description="默认单镜时长（秒）；缺省不写入，由视频模型能力决定；广告/短片项目不可用"
-@@ -193,16 +198,31 @@ async def create_project(
+@@ -191,18 +196,35 @@ async def create_project(
+     except UnprocessableError as exc:
+         return ToolOutcome(problem=ToolProblem("invalid_request", _zh(exc.key, **exc.params)))
  
++    from dramaflow.preset import SHORT, short_defaults
++
++    defaults = await short_defaults(services.sessions) if value.production_preset == "drama_short" else {}
++
      def _create() -> dict[str, Any]:
          name = services.projects.normalize_project_name(value.name)
 -        with services.projects.creating_project(name, content_mode=value.content_mode, publish=False):
@@ -804,13 +810,11 @@ index e7a43c0..1abfb02 100644
 +        episode_target_duration: int | None = None
 +        extras: dict[str, Any] = {}
 +        if value.production_preset == "drama_short":
-+            content_mode = "drama"
-+            generation_mode = "reference_video"
-+            grid_storyboard = True
-+            episode_target_duration = 75
-+            extras["character_voice_binding"] = "reference_audio"
-+            extras["video_generate_audio"] = True
-+            extras["speech_rate_units_per_second"] = 7.0
++            extras.update(defaults)
++
++            content_mode = SHORT["content_mode"]
++            generation_mode = SHORT["generation_mode"]
++            episode_target_duration = SHORT["episode_target_duration_seconds"]
 +        extras["generation_mode"] = generation_mode
 +        if generation_mode == "reference_video" and content_mode != "ad":
 +            extras["grid_storyboard"] = grid_storyboard

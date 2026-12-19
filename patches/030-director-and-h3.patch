@@ -1,70 +1,3 @@
-diff --git a/lib/project/project_migrations/v22_to_v23.py b/lib/project/project_migrations/v22_to_v23.py
-index 51ea0a2..f883cac 100644
---- a/lib/project/project_migrations/v22_to_v23.py
-+++ b/lib/project/project_migrations/v22_to_v23.py
-@@ -142,6 +142,9 @@ def prepare_ads(upgrade: Upgrade) -> Apply | None:
-
- def prepare_grids(upgrade: Upgrade) -> Apply | None:
-     """联合图和已切分的分镜图原样保留，出图方式由每批请求指定。"""
-+    # DramaFlow uses this switch for segment boards only on the reference-video route
-+    if upgrade.original.get("generation_mode") == "reference_video":
-+        return None
-     if "grid_storyboard" not in upgrade.original:
-         return None
-
-@@ -210,6 +213,34 @@ def _script_video_writes(upgrade: Upgrade, episode: int, kind: str) -> dict[str,
-     return writes
-
-
-+def needs_timeline_split(root: Path) -> bool:
-+    """早期 v23 项目仍内嵌时间线修订，按时间线自己的版本补迁"""
-+    from lib.edit_timeline.model import is_timeline_id
-+    from lib.edit_timeline.store import episode_timeline_dirs
-+    from lib.infra.json_io import load_json_or_none
-+
-+    if (root / "edit_timelines").is_symlink():
-+        return False
-+    for _, directory in episode_timeline_dirs(root):
-+        if directory.is_symlink():
-+            continue
-+        for path in directory.glob("tl-*.json"):
-+            if is_timeline_id(path.stem) and not path.is_symlink() and path.is_file():
-+                raw = load_json_or_none(path)
-+                if isinstance(raw, dict) and raw.get("schema_version", 1) == 1:
-+                    return True
-+    return False
-+
-+
-+def migrate_early_v23(root: Path) -> Upgrade:
-+    original = load_json(root / "project.json")
-+    upgrade = Upgrade(root, original, deepcopy(original))
-+    apply = prepare_timeline_revisions(upgrade)
-+    if apply:
-+        apply()
-+    return upgrade
-+
-+
- def prepare_timeline_revisions(upgrade: Upgrade) -> Apply | None:
-     """在 v22 原件上读取全部修订。区间转换也须在这里取证。"""
-     from lib.artifacts.sqlite_history import SQLiteHistory
-@@ -261,6 +292,8 @@ def prepare_timeline_revisions(upgrade: Upgrade) -> Apply | None:
-             if path.is_symlink():
-                 raise ValueError("unexpected timeline file symlink")
-             raw = load_json(path)
-+            if upgrade.original.get("schema_version") == 23 and raw.get("schema_version") == 2:
-+                continue
-             if raw.pop("schema_version", 1) != 1:
-                 raise ValueError(f"unsupported v22 timeline: {path.name}")
-             revisions = [TimelineRevision.model_validate(item) for item in raw.pop("revisions")]
-@@ -282,7 +315,7 @@ def prepare_timeline_revisions(upgrade: Upgrade) -> Apply | None:
-         if records != records.original:
-             SQLiteHistory(upgrade.root).save(records)
-         for path, document, revisions in pending:
--            ensure_versioned_backup(path, 22)
-+            ensure_versioned_backup(path, upgrade.original.get("schema_version", 22))
-             store = RevisionStore(upgrade.root, "timeline", document.id)
-             for revision in revisions:
-                 unknown = [c.id for c in revision.content.clips if not c.trim]
 diff --git a/lib/artifacts/artifact_currency.py b/lib/artifacts/artifact_currency.py
 index e2fc1c0..058efd0 100644
 --- a/lib/artifacts/artifact_currency.py
@@ -224,7 +157,7 @@ index e2fc656..5048c9f 100644
  
  
 diff --git a/lib/artifacts/generation_input.py b/lib/artifacts/generation_input.py
-index c63feb5..bbf3fd0 100644
+index 4ba7286..9249314 100644
 --- a/lib/artifacts/generation_input.py
 +++ b/lib/artifacts/generation_input.py
 @@ -58,7 +58,18 @@ from lib.prompts.prompt_builders import (
@@ -247,7 +180,7 @@ index c63feb5..bbf3fd0 100644
  
  ORIGINAL_MISSING_CODE = "asset_original_missing"
  
-@@ -337,7 +348,10 @@ def storyboard_image_input(
+@@ -340,7 +351,10 @@ def storyboard_image_input(
      条目不存在或字段结构损坏抛 ``ValueError``。
      """
  
@@ -259,7 +192,7 @@ index c63feb5..bbf3fd0 100644
      resolved = (
          find_storyboard_item(items, id_field, resource_id) if item_index is None else (items[item_index], item_index)
      )
-@@ -354,6 +368,120 @@ def storyboard_image_input(
+@@ -357,6 +371,120 @@ def storyboard_image_input(
      if catalog is None:
          catalog = build_reference_catalog(project)
      assembly = _Assembly(observation)
@@ -585,10 +518,10 @@ index d4681d7..d2e1ee2 100644
      """结构化编码失败原因，编不出来返回 None 交调用方降级。
  
 diff --git a/lib/i18n/en/errors.py b/lib/i18n/en/errors.py
-index f9dc16b..6bbbe88 100644
+index 85d1681..a8ae3fa 100644
 --- a/lib/i18n/en/errors.py
 +++ b/lib/i18n/en/errors.py
-@@ -893,4 +893,15 @@ MESSAGES = {
+@@ -898,4 +898,15 @@ MESSAGES = {
      "agent_reasoning_effort_unsupported_none": "Model {model} does not support explicit reasoning effort {effort}. Choose Default (unset).",
      "agent_session_config_switch_failed": "Could not apply the session configuration switch. Previous settings were kept.",
      "agent_session_history_transfer_unavailable": "This session's history cannot be moved to the selected connection. Previous settings were kept. Start a new session to use that connection.",
@@ -605,10 +538,10 @@ index f9dc16b..6bbbe88 100644
 +
  }
 diff --git a/lib/i18n/ru/errors.py b/lib/i18n/ru/errors.py
-index 41947f6..65cf762 100644
+index 2bbaa05..fbaf051 100644
 --- a/lib/i18n/ru/errors.py
 +++ b/lib/i18n/ru/errors.py
-@@ -890,4 +890,15 @@ MESSAGES = {
+@@ -895,4 +895,15 @@ MESSAGES = {
      "agent_reasoning_effort_unsupported_none": "Модель {model} не поддерживает явное задание уровня рассуждения {effort}. Выберите значение по умолчанию.",
      "agent_session_config_switch_failed": "Не удалось применить новые настройки сессии. Прежние настройки сохранены.",
      "agent_session_history_transfer_unavailable": "Историю этой сессии нельзя перенести на выбранное подключение. Прежние настройки сохранены. Создайте новую сессию, чтобы использовать это подключение.",
@@ -625,10 +558,10 @@ index 41947f6..65cf762 100644
 +
  }
 diff --git a/lib/i18n/vi/errors.py b/lib/i18n/vi/errors.py
-index 5e2d557..df75a78 100644
+index 41486ad..60f69d6 100644
 --- a/lib/i18n/vi/errors.py
 +++ b/lib/i18n/vi/errors.py
-@@ -895,4 +895,15 @@ MESSAGES = {
+@@ -900,4 +900,15 @@ MESSAGES = {
      "agent_reasoning_effort_unsupported_none": "Mô hình {model} không hỗ trợ chỉ định mức suy luận {effort}. Hãy chọn Mặc định (không đặt).",
      "agent_session_config_switch_failed": "Không thể áp dụng thay đổi cấu hình phiên. Cấu hình trước đó đã được giữ nguyên.",
      "agent_session_history_transfer_unavailable": "Không thể chuyển lịch sử của phiên này sang kết nối đã chọn. Cấu hình trước đó đã được giữ nguyên. Hãy tạo phiên mới để dùng kết nối đó.",
@@ -645,10 +578,10 @@ index 5e2d557..df75a78 100644
 +
  }
 diff --git a/lib/i18n/zh/errors.py b/lib/i18n/zh/errors.py
-index b85ef9c..ef90013 100644
+index 689d5ee..c5b6272 100644
 --- a/lib/i18n/zh/errors.py
 +++ b/lib/i18n/zh/errors.py
-@@ -844,4 +844,15 @@ MESSAGES = {
+@@ -849,4 +849,15 @@ MESSAGES = {
      "agent_reasoning_effort_unsupported_none": "模型 {model} 不支持显式推理强度 {effort}。请选择默认（不传参）。",
      "agent_session_config_switch_failed": "无法应用会话配置切换，已保留原配置。",
      "agent_session_history_transfer_unavailable": "无法把该会话的历史转移到所选接入，已保留原配置。请新建会话以使用该接入。",
@@ -664,8 +597,121 @@ index b85ef9c..ef90013 100644
 +    "video_reference_images_too_small": "Prism 生产参考图短边至少 {minimum} 像素。尺寸不足：{names}。请替换为清晰的原始素材或重新出图。",
 +
  }
+diff --git a/lib/project/project_migrations/runner.py b/lib/project/project_migrations/runner.py
+index 186ccba..7cd024e 100644
+--- a/lib/project/project_migrations/runner.py
++++ b/lib/project/project_migrations/runner.py
+@@ -163,7 +163,11 @@ def migrate_project_dir(
+         )
+     assert status.version is not None
+     version = status.version
+-    if version == CURRENT_SCHEMA_VERSION and not history_recovery_required(project_dir):
++    if (
++        version == CURRENT_SCHEMA_VERSION
++        and not history_recovery_required(project_dir)
++        and not v22_to_v23.needs_timeline_split(project_dir)
++    ):
+         changed = False
+         if not restoring_snapshot and current_history_needs_activation(project_dir):
+             changed = activate_current_history(project_dir)
+@@ -179,9 +183,12 @@ def migrate_project_dir(
+             # 日志可能刚把已经写下的版本号回滚到了 v22，必须在恢复之后重读。
+             version = _load_schema_version(project_dir)
+             if version == CURRENT_SCHEMA_VERSION:
+-                _finish_unfinished_report(project_dir)
+-                return False
+-            migrator = MIGRATORS.get(version)
++                if not v22_to_v23.needs_timeline_split(project_dir):
++                    _finish_unfinished_report(project_dir)
++                    return False
++                migrator = v22_to_v23.migrate_early_v23
++            else:
++                migrator = MIGRATORS.get(version)
+             if migrator is None:
+                 raise RuntimeError(f"no migrator from v{version}")
+             project_file = project_dir / "project.json"
+@@ -280,7 +287,9 @@ def run_project_migrations(projects_dir: Path) -> MigrationSummary:
+             assert status.version is not None
+             version = status.version
+             if version == CURRENT_SCHEMA_VERSION and not (
+-                history_recovery_required(child) or current_history_needs_activation(child)
++                history_recovery_required(child)
++                or current_history_needs_activation(child)
++                or v22_to_v23.needs_timeline_split(child)
+             ):
+                 clear_migration_failure(child)
+                 _finish_unfinished_report(child)
+diff --git a/lib/project/project_migrations/v22_to_v23.py b/lib/project/project_migrations/v22_to_v23.py
+index 0493295..7368112 100644
+--- a/lib/project/project_migrations/v22_to_v23.py
++++ b/lib/project/project_migrations/v22_to_v23.py
+@@ -145,6 +145,9 @@ def prepare_ads(upgrade: Upgrade) -> Apply | None:
+
+ def prepare_grids(upgrade: Upgrade) -> Apply | None:
+     """联合图和已切分的分镜图原样保留，出图方式由每批请求指定。"""
++    # DramaFlow uses this switch for segment boards only on the reference-video route
++    if upgrade.original.get("generation_mode") == "reference_video":
++        return None
+     if "grid_storyboard" not in upgrade.original:
+         return None
+
+@@ -213,7 +216,35 @@ def _script_video_writes(upgrade: Upgrade, episode: int, kind: str) -> dict[str,
+     return writes
+
+
+-def prepare_timeline_revisions(upgrade: Upgrade, prepared: list[MaterialRecord] | None) -> Apply | None:
++def needs_timeline_split(root: Path) -> bool:
++    """早期 v23 项目仍内嵌时间线修订，按时间线自己的版本补迁"""
++    from lib.edit_timeline.model import is_timeline_id
++    from lib.edit_timeline.store import episode_timeline_dirs
++    from lib.infra.json_io import load_json_or_none
++
++    if (root / "edit_timelines").is_symlink():
++        return False
++    for _, directory in episode_timeline_dirs(root):
++        if directory.is_symlink():
++            continue
++        for path in directory.glob("tl-*.json"):
++            if is_timeline_id(path.stem) and not path.is_symlink() and path.is_file():
++                raw = load_json_or_none(path)
++                if isinstance(raw, dict) and raw.get("schema_version", 1) == 1:
++                    return True
++    return False
++
++
++def migrate_early_v23(root: Path) -> Upgrade:
++    original = load_json(root / "project.json")
++    upgrade = Upgrade(root, original, deepcopy(original))
++    apply = prepare_timeline_revisions(upgrade)
++    if apply:
++        apply()
++    return upgrade
++
++
++def prepare_timeline_revisions(upgrade: Upgrade, prepared: list[MaterialRecord] | None = None) -> Apply | None:
+     """在 v22 原件上读取全部修订。区间转换也须在这里取证。"""
+     from lib.artifacts.sqlite_history import SQLiteHistory
+     from lib.artifacts.version_manager import MANUAL_UPLOAD_VERSION_SOURCE
+@@ -264,6 +295,8 @@ def prepare_timeline_revisions(upgrade: Upgrade, prepared: list[MaterialRecord]
+             if path.is_symlink():
+                 raise ValueError("unexpected timeline file symlink")
+             raw = load_json(path)
++            if upgrade.original.get("schema_version") == 23 and raw.get("schema_version") == 2:
++                continue
+             if raw.pop("schema_version", 1) != 1:
+                 raise ValueError(f"unsupported v22 timeline: {path.name}")
+             raw["next_audio_number"] = raw.pop("next_bgm_number", 1)
+@@ -291,7 +324,7 @@ def prepare_timeline_revisions(upgrade: Upgrade, prepared: list[MaterialRecord]
+         if records != records.original:
+             SQLiteHistory(upgrade.root).save(records)
+         for path, document, revisions in pending:
+-            ensure_versioned_backup(path, 22)
++            ensure_versioned_backup(path, upgrade.original.get("schema_version", 22))
+             store = RevisionStore(upgrade.root, "timeline", document.id)
+             for revision in revisions:
+                 unknown = [c.id for c in revision.content.clips if not c.trim]
 diff --git a/lib/project/reference_index.py b/lib/project/reference_index.py
-index 4734f95..4198b23 100644
+index 7df4f53..a8e109c 100644
 --- a/lib/project/reference_index.py
 +++ b/lib/project/reference_index.py
 @@ -42,6 +42,7 @@ from lib.project.asset_types import ASSET_SPECS, DERIVATIVES_FIELD, normalize_as
@@ -674,9 +720,9 @@ index 4734f95..4198b23 100644
  from lib.script.script_models import get_generated_assets
 +from dramaflow.director.frames import DRAW, MARKER
  
- __all__ = ["FileOwner", "FileReference", "FileRole", "ReferenceIndex", "is_infrastructure_path"]
- 
-@@ -282,6 +283,8 @@ class ReferenceIndex:
+ __all__ = [
+     "FileOwner",
+@@ -297,6 +298,8 @@ class ReferenceIndex:
                  owner = FileOwner("asset", id=str(name), asset_type=asset_type)
                  self._resources.add((spec.bucket_key, normalize_asset_name(str(name))))
                  for field in (spec.sheet_field, *spec.extra_string_fields, *spec.original_image_fields):
@@ -685,7 +731,7 @@ index 4734f95..4198b23 100644
                      for value in _as_list(asset.get(field)):
                          self._mark(value, FileRole.REFERENCED, owner)
                  derivatives = asset.get(DERIVATIVES_FIELD) if spec.supports_derivatives else None
-@@ -302,6 +305,7 @@ class ReferenceIndex:
+@@ -317,6 +320,7 @@ class ReferenceIndex:
                  self._mark(track.get("file"), FileRole.REFERENCED, _PROJECT)
  
      def _index_scripts(self, project_dir: Path, project: Mapping[str, Any]) -> None:
@@ -693,7 +739,7 @@ index 4734f95..4198b23 100644
          for entry in _ledger(project):
              episode = entry["episode"]
              owner = FileOwner("episode", episode=episode)
-@@ -311,9 +315,9 @@ class ReferenceIndex:
+@@ -326,9 +330,9 @@ class ReferenceIndex:
              self._mark(script_file, FileRole.STRUCTURE, owner)
              script = _read_json(project_dir / script_file)
              if isinstance(script, Mapping):
@@ -705,7 +751,7 @@ index 4734f95..4198b23 100644
          for array_key, id_field in _ITEM_ARRAYS:
              items = script.get(array_key)
              for item in items if isinstance(items, list) else ():
-@@ -324,6 +328,13 @@ class ReferenceIndex:
+@@ -339,6 +343,13 @@ class ReferenceIndex:
                  if array_key == "video_units":
                      owner = FileOwner("reference_unit", id=item_id, episode=episode)
                      self._resources.update({("reference_videos", item_id), ("audio", item_id)})
@@ -1254,7 +1300,7 @@ index aa1b63c..5729b9d 100644
  
  
 diff --git a/lib/script/reference_video/request_projection.py b/lib/script/reference_video/request_projection.py
-index e6f489d..f2f30d6 100644
+index 201bbfd..84d6f7d 100644
 --- a/lib/script/reference_video/request_projection.py
 +++ b/lib/script/reference_video/request_projection.py
 @@ -16,6 +16,8 @@ from dataclasses import dataclass, field
@@ -1266,7 +1312,7 @@ index e6f489d..f2f30d6 100644
  from lib.artifacts.video_visual_provenance import resolve_video_aspect_ratio
  from lib.config.resolver import (
      VideoGenerationType,
-@@ -35,6 +37,9 @@ from lib.references.reference_admission import (
+@@ -36,6 +38,9 @@ from lib.references.reference_admission import (
      admit_references,
  )
  from lib.references.reference_catalog import ReferenceCatalog, build_reference_catalog
@@ -1277,9 +1323,9 @@ index e6f489d..f2f30d6 100644
      DurationSlot,
      project_request_duration,
 @@ -72,6 +77,8 @@ from lib.script.reference_video.reference_assets import (
+ )
  from lib.script.reference_video.text_parser import derive_references_from_text
  from lib.script.script_models import ReferenceResource, ResolvedReferenceAsset
- from lib.script.shot_models import shot_project
 +from lib.script.storyboard_sequence import segment_storyboards_enabled
 +from lib.speech.character_voice import uses_native_drama_audio
  from lib.video_runtime.resolution import read_video_request_facts
@@ -1338,9 +1384,9 @@ index e6f489d..f2f30d6 100644
 +
 +
  def _planned_duration(unit: dict) -> int:
-     raw = unit.get("duration_seconds", DEFAULT_PLANNED_DURATION_SECONDS)
-     if isinstance(raw, bool):
-@@ -481,6 +510,17 @@ class ReferenceUnitRequestProjector:
+     from lib.generation.spec import generation_options
+
+@@ -485,6 +514,17 @@ class ReferenceUnitRequestProjector:
          hydrated_generation_type = hydration.hydrated_generation_type
  
          problems: list[ProjectionProblem] = list(hydration.problems)
@@ -1358,7 +1404,7 @@ index e6f489d..f2f30d6 100644
  
          facts: VideoRequestFacts | None = None
          try:
-@@ -510,6 +550,19 @@ class ReferenceUnitRequestProjector:
+@@ -514,6 +554,19 @@ class ReferenceUnitRequestProjector:
              )
          request_assets = available
          if facts is not None:
@@ -1378,7 +1424,7 @@ index e6f489d..f2f30d6 100644
              if (
                  hydrated_generation_type == "i2v"
                  and not available
-@@ -556,7 +609,6 @@ class ReferenceUnitRequestProjector:
+@@ -560,7 +613,6 @@ class ReferenceUnitRequestProjector:
                  if link_problem is not None:
                      problems.append(link_problem)
  
@@ -1516,7 +1562,7 @@ index 7810b3a..123f83d 100644
  
      parts.append(text[last:])
 diff --git a/lib/script/script_models.py b/lib/script/script_models.py
-index 84d057a..9782349 100644
+index 2ad37c8..35ba19a 100644
 --- a/lib/script/script_models.py
 +++ b/lib/script/script_models.py
 @@ -95,13 +95,10 @@ class Utterance(BaseModel):
@@ -1537,15 +1583,15 @@ index 84d057a..9782349 100644
          return self
  
  
-@@ -140,6 +137,7 @@ class NarrationSegment(BaseModel):
-     segment_break: bool = Field(default=False, description="是否为场景切换点")
+@@ -155,6 +152,7 @@ class NarrationSegment(BaseModel):
      utterances: list[CharacterLine] = Field(default_factory=list, description="按顺序出现的角色台词")
+     source_anchor: SkipJsonSchema[SourceAnchor | None] = Field(default=None, exclude_if=lambda value: value is None)
      novel_text: str = Field(description="小说原文（必须原样保留，用于后期配音）")
 +    narration_speaker: str | None = Field(default=None, description="可承担该段叙述的本体角色登记名")
      characters_in_segment: list[str] = Field(description="出场角色名称列表")
      scenes: list[str] = Field(default_factory=list, description="出场场景名称列表")
      props: list[str] = Field(default_factory=list, description="出场道具名称列表")
-@@ -372,7 +370,7 @@ class ReferenceResource(BaseModel):
+@@ -398,7 +396,7 @@ class ReferenceResource(BaseModel):
  
      model_config = _STRICT_CONFIG
  
@@ -1554,7 +1600,7 @@ index 84d057a..9782349 100644
      name: str = Field(description="商品/角色/场景/道具名称，必须在 project.json 对应 bucket 中已注册")
  
  
-@@ -385,6 +383,39 @@ class ResolvedReferenceAsset:
+@@ -411,6 +409,39 @@ class ResolvedReferenceAsset:
      kind: str = "asset"
  
  
@@ -1594,8 +1640,8 @@ index 84d057a..9782349 100644
  class ReferenceVideoUnit(BaseModel):
      """视频单元——一个视频文件的最小生成粒度。
  
-@@ -406,6 +437,9 @@ class ReferenceVideoUnit(BaseModel):
-     needs_replan: SkipJsonSchema[bool] = Field(default=False, description="该单元需要人工重新规划")
+@@ -436,6 +467,9 @@ class ReferenceVideoUnit(BaseModel):
+     source_anchor: SkipJsonSchema[SourceAnchor | None] = Field(default=None, exclude_if=lambda value: value is None)
      source_text: SkipJsonSchema[str] = Field(default="", description="该单元所依据的逐字原文摘录")
      pending_authoring: SkipJsonSchema[bool] = Field(default=False, description="该条目待编写")
 +    storyboard_plan: SkipJsonSchema[SegmentStoryboardPlan | None] = Field(
@@ -1604,7 +1650,7 @@ index 84d057a..9782349 100644
  
      @model_validator(mode="after")
      def _validate_replan_shell(self) -> ReferenceVideoUnit:
-@@ -434,6 +468,7 @@ class ReferenceVideoScript(BaseModel):
+@@ -466,6 +500,7 @@ class ReferenceVideoScript(BaseModel):
      hook: SkipJsonSchema[str | None] = Field(default=None, description="集尾钩子（来自分集账本）")
      next_episode_teaser: SkipJsonSchema[str | None] = Field(default=None, description="下集预告语（来自分集账本）")
      video_units: list[ReferenceVideoUnit] = Field(description="视频单元列表")
@@ -1613,10 +1659,10 @@ index 84d057a..9782349 100644
  
  def resolve_content_mode(script: dict[str, Any], project: dict[str, Any]) -> str:
 diff --git a/lib/script/script_writer.py b/lib/script/script_writer.py
-index b567372..bda2904 100644
+index c8e16df..7d784ad 100644
 --- a/lib/script/script_writer.py
 +++ b/lib/script/script_writer.py
-@@ -185,7 +185,8 @@ class ScriptWriter:
+@@ -203,7 +203,8 @@ class ScriptWriter:
              "逐镜原文必须从本段开头连续逐字摘录，不重复、不跳过、不跨段。标记只补一镜的段落整段写一镜。"
              f"duration_seconds 按语速和动作节奏估算正整数秒，无依据可省略。{timing}"
              f"{_GUIDES[self.kind]}{visuals}{self.pacing} 使用 {project_source_language(self.project) or '原文语言'}，原文类型 {self.source.source_kind}。"
@@ -1839,102 +1885,56 @@ index aa45eb3..ad0b4e0 100644
          return ([], id_field, char_field, "scenes", "props")
      return (items, id_field, char_field, "scenes", "props")
  
-diff --git a/lib/video_review/contact_sheet.py b/lib/video_review/contact_sheet.py
-index 3863e5b..e5cb2cb 100644
---- a/lib/video_review/contact_sheet.py
-+++ b/lib/video_review/contact_sheet.py
-@@ -12,6 +12,7 @@
- import asyncio
- import io
- import math
-+from bisect import bisect_right
- from collections.abc import Sequence
- from dataclasses import dataclass
- from pathlib import Path
-@@ -185,6 +186,7 @@ async def build_contact_sheets(
-     frames: int,
-     frame_times: Sequence[float] | None = None,
-     signals: VideoSignals | None = None,
-+    at_seconds: Sequence[float] | None = None,
- ) -> tuple[ContactSheet, ...]:
-     """为一个视频版本抽约 ``frames`` 帧，按顺序拼成一张或几张联系表。
- 
-@@ -198,7 +200,10 @@ async def build_contact_sheets(
-         ContactSheetError: 抽帧失败或超时。
-     """
-     times = frame_times if frame_times is not None else await probe_video_frame_times(video_path)
--    indices = plan_frame_indices(times, signals, frames, max_count=MAX_SHOT_FRAMES)
-+    if at_seconds is None:
-+        indices = plan_frame_indices(times, signals, frames, max_count=MAX_SHOT_FRAMES)
-+    else:
-+        indices = sorted({max(0, bisect_right(times, value + 1e-9) - 1) for value in at_seconds})
-     images = await _extract_frames(video_path, indices)
-     chunks = [
-         (
-diff --git a/server/routers/generation/generate.py b/server/routers/generation/generate.py
-index 5b8ee53..5c356a5 100644
---- a/server/routers/generation/generate.py
-+++ b/server/routers/generation/generate.py
-@@ -23,6 +23,7 @@ from lib.artifacts.artifact_activation import (
-     resolve_usable_storyboard_video_inputs,
- )
- from lib.artifacts.artifact_manifest import ArtifactKey
-+from lib.artifacts.generation_input import project_input_observation, storyboard_image_input
- from lib.backends.image_errors import ImageCapabilityError
- from lib.catalog.errors import ModelNotInCatalogError
- from lib.config.resolver import (
-@@ -56,6 +57,7 @@ from lib.script.storyboard_sequence import (
-     StoryboardImageUnavailable,
-     find_storyboard_item,
-     get_storyboard_items,
-+    segment_storyboards_enabled,
- )
- from lib.speech.character_voice import uses_native_drama_audio
- from lib.speech.narration_config import NarrationConfigError, TtsSynthesisSettings, tts_group_fields
-@@ -73,7 +75,7 @@ from server.services.admission.image_references import (
-     reference_image_limit,
-     require_i2i_external_image_supply_if_needed,
- )
--from server.services.admission.reference_admission import require_admitted_storyboard_references
-+from server.services.admission.reference_admission import input_refusal_error, require_admitted_storyboard_references
- from server.services.assets.voice_samples import install_voice_sample
- from server.services.media.batch_submission import submit_web_task, submit_web_tasks
- from server.services.tasks.derivative_sheet_tasks import build_derivative_sheet_instruction
-@@ -166,6 +168,17 @@ async def generate_storyboard(
-         project = pm_local.load_project(project_name)
-         script = pm_local.load_script(project_name, req.script_file)
-         episode = _resolve_request_artifact_episode(project, script, req.script_file)
-+        path = pm_local.get_project_path(project_name)
-+        if segment_storyboards_enabled(project):
-+            items, id_field, *_ = get_storyboard_items(script, include_reference=True)
-+            if find_storyboard_item(items, id_field, segment_id) is None:
-+                raise NotFoundError("segment_not_found", id=segment_id)
-+            assembled = storyboard_image_input(
-+                project, script, episode=episode, resource_id=segment_id, observation=project_input_observation(path)
-+            )
-+            if assembled.refusal is not None:
-+                raise input_refusal_error(assembled.refusal)
-+            return project, script, episode, path, None
-         items, id_field, _, _, _ = get_storyboard_items(script)
-         resolved = find_storyboard_item(items, id_field, segment_id)
-         if resolved is None:
+diff --git a/server/agent_toolset/toolset.py b/server/agent_toolset/toolset.py
+index 7a1688f..c4a14b6 100644
+--- a/server/agent_toolset/toolset.py
++++ b/server/agent_toolset/toolset.py
+@@ -5,10 +5,12 @@ from typing import Any
+
+ from pydantic import ValidationError
+
++from dramaflow.director.frames import ExtractFrame, extract_frame
+ from server.agent_toolset.agent_memory import AGENT_MEMORY_TOOLS
+ from server.agent_toolset.asset_library import ASSET_LIBRARY_TOOLS
+ from server.agent_toolset.content_read import CONTENT_READ_TOOLS
+ from server.agent_toolset.declaration import (
++    BLOCKED,
+     AgentToolDeclaration,
+     Blocked,
+     ToolDeclaration,
+@@ -42,6 +44,15 @@ AGENT_TOOLSET: tuple[AgentToolDeclaration, ...] = (
+     *VOICE_SAMPLE_TOOLS,
+     *GRID_STORYBOARD_TOOLS,
+     *MATERIAL_TOOLS,
++    ToolDeclaration(
++        name="extract_reference_frame",
++        risk=ToolRisk.EDIT,
++        description="从当前参考视频版本提取指定时刻的项目临时参考图，返回可用于正式单元正文的引用标记",
++        request_model=ExtractFrame,
++        migration=BLOCKED,
++        domain_key="reference_frame",
++        handler=extract_frame,
++    ),
+     *PROJECT_ASSET_TOOLS,
+     *GLOBAL_ASSET_LIBRARY_TOOLS,
+     *ASSET_LIBRARY_TOOLS,
 diff --git a/server/routers/generation/reference_videos.py b/server/routers/generation/reference_videos.py
-index e2dd6fc..d3537b5 100644
+index 0d849c1..36778a8 100644
 --- a/server/routers/generation/reference_videos.py
 +++ b/server/routers/generation/reference_videos.py
-@@ -50,6 +50,8 @@ from lib.script.reference_video.voice_settings import VoiceRenderSettings
+@@ -50,6 +50,8 @@ from lib.script.reference_video.script_preview import build_script_preview
+ from lib.script.reference_video.voice_settings import VoiceRenderSettings
  from lib.script.script_batch_edit import ScriptBatchEditResult, script_revision
  from lib.script.script_editor import ScriptEditError
- from lib.script.shot_models import shot_project
 +from lib.references.reference_compression import H3_PRISM_MODEL_ID
 +from lib.script.storyboard_sequence import segment_storyboards_enabled
  from lib.speech.speech_composition import admit_script_unit
  from server.http.auth import CurrentUser
  from server.http.error_handlers import script_edit_detail
-@@ -544,15 +546,28 @@ async def generate_unit(
+@@ -548,15 +550,28 @@ async def generate_unit(
      guard_prompt = str(unit.get("text") or "")
      request_options = (req or GenerateUnitRequest()).projection_options()
-     effective = shot_project(project, unit)
+     effective = resolve_target_settings(project, unit)
 +    project_path = await _project_path(project_name)
      projection = await project_reference_unit_request(
          request_facts_lookup=configured_reference_request_facts(effective, ConfigResolver(async_session_factory)),
@@ -2163,7 +2163,7 @@ index b2096d3..6f75ed4 100644
          code = result["unavailable"]
          result["unavailable_code"] = code
 diff --git a/server/services/admission/storyboard_batch.py b/server/services/admission/storyboard_batch.py
-index 5f5833f..fda8fc1 100644
+index 76658f5..8c2dd98 100644
 --- a/server/services/admission/storyboard_batch.py
 +++ b/server/services/admission/storyboard_batch.py
 @@ -12,7 +12,7 @@ from lib.artifacts.artifact_activation import (
@@ -2175,7 +2175,7 @@ index 5f5833f..fda8fc1 100644
  from lib.backends.image_errors import ImageCapabilityError
  from lib.config.resolver import ConfigResolver
  from lib.generation.generation_queue import GenerationQueue
-@@ -42,6 +42,9 @@ from lib.script.shot_models import shot_project
+@@ -42,6 +42,9 @@ from lib.script.script_skeleton import ensure_route_skeleton
  from lib.script.storyboard_sequence import (
      build_storyboard_dependency_plan,
      get_storyboard_items,
@@ -2294,8 +2294,8 @@ index 5f5833f..fda8fc1 100644
 +                    assembled=assembled,
                  )
                  # 以重读脚本里的模型和实际参考图判准入，放行后才能为下一镜预留参考图。
-                 model = item.get("image_model")
-@@ -257,6 +306,15 @@ async def plan_storyboard_image_batch(
+                 model = generation_options.get().get("model") or item.get("image_model")
+@@ -268,6 +317,15 @@ async def plan_storyboard_image_batch(
                      lanes[state.unit_id] = lane
              except ImageCapabilityError as exc:
                  problem = limit_problem(exc)
@@ -2311,7 +2311,7 @@ index 5f5833f..fda8fc1 100644
          if problem is not None:
              builder.block(
                  state.unit_id,
-@@ -295,10 +353,12 @@ async def load_storyboard_image_batch_plan(
+@@ -306,10 +364,12 @@ async def load_storyboard_image_batch_plan(
      """检查本批和相邻前镜的在途任务，重读脚本后再按当前镜头模型规划。"""
  
      if unit_ids is None:
@@ -2327,7 +2327,7 @@ index 5f5833f..fda8fc1 100644
      active_ids = await active_storyboard_ids(
          queue,
 diff --git a/server/services/admission/video_batch_admission.py b/server/services/admission/video_batch_admission.py
-index 6b22f89..14af9c1 100644
+index 4758b51..fbf9dfb 100644
 --- a/server/services/admission/video_batch_admission.py
 +++ b/server/services/admission/video_batch_admission.py
 @@ -19,12 +19,14 @@ from dataclasses import replace
@@ -2346,9 +2346,9 @@ index 6b22f89..14af9c1 100644
  from lib.db import async_session_factory
  from lib.db.base import DEFAULT_USER_ID
 @@ -73,11 +75,15 @@ from lib.script.reference_video.request_projection import (
+     resolve_reference_assets,
  )
  from lib.script.script_models import get_generated_assets, is_pending_authoring
- from lib.script.shot_models import shot_project
 -from lib.script.storyboard_sequence import StoryboardImageUnavailable
 +from lib.references.reference_compression import H3_PRISM_MODEL_ID
 +from lib.script.storyboard_sequence import StoryboardImageUnavailable, segment_storyboards_enabled
@@ -2459,167 +2459,11 @@ index 695c75a..b379d3b 100644
              )
          )
          if preparation.mode is SpeechMode.CHARACTER_SPEECH and include_voice_styles
-diff --git a/server/services/media/image_review.py b/server/services/media/image_review.py
-index 6442f85..ed7dca5 100644
---- a/server/services/media/image_review.py
-+++ b/server/services/media/image_review.py
-@@ -62,7 +62,7 @@ class InspectImagesRequest(BaseModel):
-     ids: list[str] = Field(
-         min_length=1,
-         description=(
--            "要看的 ID 列表：资产为资产名称；storyboard 为分镜 ID（segment_id / scene_id，如 E1S05）；"
-+            "要看的 ID 列表：资产为资产名称；storyboard 为分镜或视频单元 ID（如 E1S05 / E1U05）；"
-             "character_derivative 为「本体名/衍生名」"
-         ),
-     )
-@@ -113,12 +113,12 @@ class InspectImagesResult:
- 
- 
- def _storyboard_images(services: Services, project_name: str) -> dict[str, str | None]:
--    """项目全部剧本里的分镜 ID 与登记的当前图；参考生视频的剧本没有分镜。"""
-+    """项目剧本里的分镜或整板单元 ID 与登记的当前图。"""
-     found: dict[str, str | None] = {}
-     for script_name in sorted(services.projects.list_scripts(project_name)):
-         try:
-             script = services.projects.load_script_readonly(project_name, script_name)
--            items, id_field, *_ = get_storyboard_items(script)
-+            items, id_field, *_ = get_storyboard_items(script, include_reference=True)
-         except ScriptEditError, ValueError, OSError:
-             logger.warning("查找分镜时跳过无法读取的剧本: %s", script_name, exc_info=True)
-             continue
-diff --git a/server/services/media/storyboards.py b/server/services/media/storyboards.py
-index 5b6c2f3..442a55f 100644
---- a/server/services/media/storyboards.py
-+++ b/server/services/media/storyboards.py
-@@ -85,6 +85,9 @@ class GenerateStoryboardsRequest(BaseModel):
-     model_config = ConfigDict(extra="forbid", frozen=True)
- 
-     script: ScriptFilename = Field(description="剧本纯文件名（不含目录），如 episode_1.json")
-+    reuse_existing: bool = Field(
-+        default=False, strict=True, description="When naming units, keep existing usable assets."
-+    )
-     segment_ids: RequestedIds | SkipJsonSchema[None] = Field(
-         default=None,
-         description="要生成或重生的分镜 ID（segment_id / scene_id）列表；省略则只选缺分镜图的分镜",
-diff --git a/server/services/media/video_review.py b/server/services/media/video_review.py
-index c2689e6..1449138 100644
---- a/server/services/media/video_review.py
-+++ b/server/services/media/video_review.py
-@@ -10,7 +10,7 @@ import asyncio
- from collections.abc import Mapping
- from dataclasses import dataclass, field, replace
- from pathlib import Path
--from typing import Any, Literal
-+from typing import Annotated, Any, Literal
- 
- from pydantic import BaseModel, ConfigDict, Field, StrictInt
- 
-@@ -42,7 +42,7 @@ DEFAULT_FRAMES_PER_UNIT = 8
- _EXTRACT_CONCURRENCY = 3
- _SIGNALS_CACHE_DIR = Path(".cache") / "video_signals"
- 
--type UnitStatus = Literal["ok", "video_missing", "video_unreadable"]
-+type UnitStatus = Literal["ok", "video_missing", "video_unreadable", "time_out_of_range"]
- 
- 
- class InspectVideoUnitsRequest(BaseModel):
-@@ -67,6 +67,16 @@ class InspectVideoUnitsRequest(BaseModel):
-             f"{MAX_FRAMES_PER_UNIT}）"
-         ),
-     )
-+    at_seconds: list[Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]] | None = Field(
-+        default=None,
-+        min_length=1,
-+        max_length=MAX_FRAMES_PER_UNIT,
-+        description="只看这些源素材秒数对应的显示帧，覆盖自动抽帧；对本次所有单元使用同一组时刻",
-+    )
-+    boundary_frames: bool = Field(
-+        default=False,
-+        description="Show each selected take's actual first and last displayed frames for continuity review.",
-+    )
-     limit: StrictInt = Field(
-         default=DEFAULT_UNITS_PER_PAGE,
-         ge=1,
-@@ -146,15 +156,36 @@ async def _inspect_unit(
-     version: int | None,
-     frames: int,
-     limiter: asyncio.Semaphore,
-+    at_seconds: list[float] | None = None,
-+    boundary_frames: bool = False,
- ) -> InspectedUnit:
-     if video is None or version is None or cache_file is None:
-         return InspectedUnit(unit_id=unit_id, version=version, status="video_missing")
-     async with limiter:
-         try:
-             frame_times = await probe_video_frame_times(video)
--            signals, cached = await signals_for(video, frame_times, cache_file=cache_file)
-+            if boundary_frames:
-+                signals, cached = None, False
-+                at_seconds = [frame_times[0], frame_times[-1]]
-+            else:
-+                signals, cached = await signals_for(video, frame_times, cache_file=cache_file)
-+            if at_seconds is not None and signals is not None and max(at_seconds) > signals.duration_seconds + 0.001:
-+                return InspectedUnit(
-+                    unit_id=unit_id,
-+                    version=version,
-+                    status="time_out_of_range",
-+                    signals=signals,
-+                    signals_cached=cached,
-+                    detail=f"请求时刻超过源素材时长 {signals.duration_seconds:.3f}s",
-+                )
-             sheets = await build_contact_sheets(
--                video, unit_id=unit_id, version=version, frames=frames, frame_times=frame_times, signals=signals
-+                video,
-+                unit_id=unit_id,
-+                version=version,
-+                frames=frames,
-+                frame_times=frame_times,
-+                signals=signals,
-+                at_seconds=at_seconds,
-             )
-         except (MediaProbeError, ContactSheetError, SignalDetectionError) as exc:
-             return InspectedUnit(unit_id=unit_id, version=version, status="video_unreadable", detail=str(exc))
-@@ -172,6 +203,11 @@ async def inspect_video_units(
-     unit_ids = list(dict.fromkeys(request.value.unit_ids))
-     offset = request.value.offset
-     limit = request.value.limit
-+    at_seconds = request.value.at_seconds
-+    boundary_frames = request.value.boundary_frames
-+    if boundary_frames and at_seconds is not None:
-+        return tool_problem("Choose either boundary_frames or at_seconds.", code="invalid_request")
-+    explicit_count = 2 if boundary_frames else len(at_seconds) if at_seconds is not None else None
-     try:
- 
-         def find_missing_units() -> tuple[dict[str, Any], list[str]]:
-@@ -197,7 +233,13 @@ async def inspect_video_units(
-                     limit=limit,
-                 )
-             )
--        frames = min(request.value.frames, MAX_FRAMES_PER_CALL // len(page_unit_ids))
-+        if explicit_count is not None and explicit_count * len(page_unit_ids) > MAX_FRAMES_PER_CALL:
-+            return tool_problem(
-+                f"一次最多看 {MAX_FRAMES_PER_CALL} 帧，请减少 limit 或缩短时刻列表",
-+                code="frame_budget_exceeded",
-+                params={"max_frames_per_call": MAX_FRAMES_PER_CALL},
-+            )
-+        frames = explicit_count or min(request.value.frames, MAX_FRAMES_PER_CALL // len(page_unit_ids))
- 
-         resource_type = "reference_videos" if is_reference_video_project(project) else "videos"
- 
-@@ -245,6 +287,8 @@ async def inspect_video_units(
-                     version=version,
-                     frames=frames,
-                     limiter=limiter,
-+                    at_seconds=at_seconds,
-+                    boundary_frames=boundary_frames,
-                 )
-                 for unit_id, version, video in targets
-             )
 diff --git a/server/services/tasks/formal_image_commit.py b/server/services/tasks/formal_image_commit.py
-index 3f480bb..1292dfd 100644
+index ba8f6aa..2323a23 100644
 --- a/server/services/tasks/formal_image_commit.py
 +++ b/server/services/tasks/formal_image_commit.py
-@@ -265,7 +265,7 @@ def _write_storyboard_image_metadata(
+@@ -320,7 +320,7 @@ def _write_storyboard_image_metadata(
      """Point one storyboard item at its new image."""
  
      with pm.locked_script(project_name, script_file, validate=False, on_commit=on_commit) as script:
@@ -2628,7 +2472,7 @@ index 3f480bb..1292dfd 100644
          resolved = find_storyboard_item(items, id_field, resource_id)
          if resolved is None:
              raise KeyError(f"场景 '{resource_id}' 不存在")
-@@ -429,7 +429,7 @@ async def run_formal_image_task(
+@@ -488,7 +488,7 @@ async def run_formal_image_task(
      lane 的 provider 与它不一致时在提交前抛 ``DispatchProviderChanged``。
      """
  
@@ -2637,7 +2481,7 @@ index 3f480bb..1292dfd 100644
      formal_outcomes: list[FormalImageCommitOutcome] = []
  
      async def _submit() -> None:
-@@ -451,11 +451,12 @@ async def run_formal_image_task(
+@@ -510,11 +510,12 @@ async def run_formal_image_task(
          if plan.before_submit is not None:
              optional["before_submit"] = plan.before_submit
          commit_formal_output = await asyncio.to_thread(plan.build_commit_callback, generator, formal_outcomes)
@@ -2651,81 +2495,8 @@ index 3f480bb..1292dfd 100644
              reference_sources=frozen_references.source_paths,
              frozen_images=frozen_references.descriptors,
              aspect_ratio=plan.aspect_ratio,
-diff --git a/server/services/tasks/generation_tasks.py b/server/services/tasks/generation_tasks.py
-index f643c7b..9fa024d 100644
---- a/server/services/tasks/generation_tasks.py
-+++ b/server/services/tasks/generation_tasks.py
-@@ -114,6 +114,7 @@ from lib.script.shot_models import GridImageModelMismatch, image_project, shot_p
- from lib.script.storyboard_sequence import (
-     find_storyboard_item,
-     get_storyboard_items,
-+    segment_storyboards_enabled,
- )
- from lib.speech.audio_utils import (
-     AUDIO_REFERENCE_MAX_BYTES,
-@@ -400,6 +401,35 @@ class _StoryboardImageInputs:
-     currency_resolver: ArtifactCurrencyResolver
-     script_claim: ArtifactInputClaim
-     generation_input: StoryboardImageInput
-+    script: dict[str, Any]
-+
-+
-+def _only_other_media_updated(original: dict[str, Any], current: dict[str, Any], unit_id: str) -> bool:
-+    expected = copy.deepcopy(original)
-+    actual = copy.deepcopy(current)
-+    old_units = {unit["unit_id"]: unit for unit in expected["video_units"]}
-+    for unit in actual.get("video_units", []):
-+        other = unit["unit_id"]
-+        if other == unit_id or other not in old_units:
-+            continue
-+        path = f"storyboards/scene_{other}.png"
-+        if (
-+            not (old_units[other].get("generated_assets") or {}).get("storyboard_image")
-+            and (unit.get("generated_assets") or {}).get("storyboard_image") == path
-+        ):
-+            get_project_manager()._set_scene_asset_in_script(expected, other, "storyboard_image", path)
-+        for item in (old_units[other], unit):
-+            if isinstance(assets := item.get("generated_assets"), dict):
-+                for field in ("video_clip", "video_uri", "video_thumbnail", "video_generated_at", "status"):
-+                    assets.pop(field, None)
-+    if expected != original or actual != current:
-+        updated_at = (current.get("metadata") or {}).get("updated_at")
-+        if isinstance(updated_at, str):
-+            metadata = expected.setdefault("metadata", {})
-+            metadata.setdefault("created_at", updated_at)
-+            metadata.setdefault("status", "draft")
-+            metadata["updated_at"] = updated_at
-+    return expected == actual
- 
- 
- async def execute_storyboard_task(
-@@ -444,6 +474,7 @@ async def execute_storyboard_task(
-             currency_resolver=_currency_resolver,
-             script_claim=_script_input.claim,
-             generation_input=_generation_input,
-+            script=_script,
-         )
- 
-     inputs = await run_sync_transaction(_load)
-@@ -482,7 +513,15 @@ async def execute_storyboard_task(
-         formal_claims = (inputs.script_claim, *frozen.claims)
- 
-         async def _assert_claims_usable() -> None:
--            await asyncio.to_thread(assert_current_artifact_input_claims_usable, project_path, formal_claims)
-+            def accept_script_update(current: dict[str, Any]) -> bool:
-+                return _only_other_media_updated(inputs.script, current, resource_id)
-+
-+            await asyncio.to_thread(
-+                assert_current_artifact_input_claims_usable,
-+                project_path,
-+                formal_claims,
-+                accept_script_update=accept_script_update if segment_storyboards_enabled(project) else None,
-+            )
- 
-         async def _pre_submit(_generator: Any) -> None:
-             await _assert_claims_usable()
 diff --git a/server/services/tasks/image_edit_tasks.py b/server/services/tasks/image_edit_tasks.py
-index a4d0154..8eeb1cc 100644
+index bfcb53d..6ecce4e 100644
 --- a/server/services/tasks/image_edit_tasks.py
 +++ b/server/services/tasks/image_edit_tasks.py
 @@ -11,6 +11,7 @@
@@ -2806,7 +2577,7 @@ index a4d0154..8eeb1cc 100644
          except BaseException:
              _frozen.cleanup()
 diff --git a/server/services/tasks/reference_video_tasks.py b/server/services/tasks/reference_video_tasks.py
-index 9010e61..b3ef785 100644
+index 34b6be9..f67e336 100644
 --- a/server/services/tasks/reference_video_tasks.py
 +++ b/server/services/tasks/reference_video_tasks.py
 @@ -25,6 +25,7 @@ from lib.artifacts.visual_artifact_provenance import (
@@ -2817,7 +2588,7 @@ index 9010e61..b3ef785 100644
  from lib.config.resolver import VideoGenerationType
  from lib.config.service import DEFAULT_VIDEO_POLL_TIMEOUT_SECONDS
  from lib.db.base import DEFAULT_USER_ID
-@@ -42,9 +43,11 @@ from lib.generation.video_request_facts import (
+@@ -43,9 +44,11 @@ from lib.generation.video_request_facts import (
  from lib.generation.video_result import build_video_task_result
  from lib.infra.api_errors import ConflictError
  from lib.infra.async_thread import run_noninterruptible_sync, run_sync_transaction
@@ -2829,20 +2600,19 @@ index 9010e61..b3ef785 100644
  from lib.project.project_manager import get_project_manager
  from lib.script.reference_video.artifact_selection import CurrentReferenceAssets
  from lib.script.reference_video.execution_checkpoint import (
-@@ -81,7 +84,8 @@ from lib.script.reference_video.voice_settings import VoiceRenderSettings
+@@ -82,6 +85,8 @@ from lib.script.reference_video.voice_settings import VoiceRenderSettings
  from lib.script.script_editor import ScriptEditError
  from lib.script.script_models import ReferenceResource, is_pending_authoring
- from lib.script.shot_models import shot_project
--from lib.speech.character_voice import character_voice_binding
+ from lib.speech.character_voice import character_voice_binding
 +from lib.speech.audio_utils import probe_reference_audio_total_seconds, resolve_audio_ref_path
-+from lib.speech.character_voice import character_voice_binding, uses_native_drama_audio
++from lib.speech.character_voice import uses_native_drama_audio
  from lib.speech.speech_artifact_provenance import build_video_duration_basis, with_staged_reference_audio
  from lib.speech.speech_composition import admit_script_unit, video_unit_replan_problems
  from server.services.currency.video_artifact_currency import (
-@@ -364,8 +368,11 @@ async def execute_reference_video_task(
+@@ -364,8 +369,11 @@ async def execute_reference_video_task(
      ) = await run_sync_transaction(_load)
  
-     project = shot_project(project, unit)
+     project = resolve_target_settings(project, unit)
 +    from lib.references.reference_compression import H3_PRISM_MODEL_ID
 +    from lib.script.storyboard_sequence import segment_prompt_limit, segment_storyboards_enabled
 +
@@ -2852,7 +2622,7 @@ index 9010e61..b3ef785 100644
      )
      execution_payload = without_reference_video_execution_identity(payload)
      request_options = ReferenceRequestOptions.from_payload(payload, legacy_duration_confirmed=True)
-@@ -453,10 +460,63 @@ async def execute_reference_video_task(
+@@ -453,10 +461,63 @@ async def execute_reference_video_task(
          request_references=[entry.reference for entry in constrained_entries],
      )
      rendered_prompt = rendered.prompt
@@ -2916,7 +2686,7 @@ index 9010e61..b3ef785 100644
  
      provider_refs = constrained_refs
      provider_audio = reference_audio_files or None
-@@ -646,6 +706,8 @@ async def execute_reference_video_task(
+@@ -646,6 +707,8 @@ async def execute_reference_video_task(
                      project_path,
                      formal_input_claims,
                  )
@@ -2925,7 +2695,7 @@ index 9010e61..b3ef785 100644
                  checkpoint = await asyncio.to_thread(_build_checkpoint)
                  await get_generation_queue().persist_execution_checkpoint(
                      checkpoint, project=project, request_basis=request_components.compose().digest
-@@ -713,6 +775,8 @@ async def execute_reference_video_task(
+@@ -713,6 +776,8 @@ async def execute_reference_video_task(
          else:
              async with freeze_protection_scope():
                  direct_descriptors = await run_sync_transaction(freeze_direct_images_sync, provider_refs)
@@ -2934,6 +2704,61 @@ index 9010e61..b3ef785 100644
                  output_path, version, _, video_uri = await _named_rejection(
                      constrained_entries,
                      generator.generate_video_async(
+diff --git a/tests/integration/server/services/tasks/test_execute_reference_video_task.py b/tests/integration/server/services/tasks/test_execute_reference_video_task.py
+index 13de897..849c577 100644
+--- a/tests/integration/server/services/tasks/test_execute_reference_video_task.py
++++ b/tests/integration/server/services/tasks/test_execute_reference_video_task.py
+@@ -232,9 +232,11 @@ def _seed_voice_characters(proj_dir: Path) -> None:
+     (refs_audio / "李四.mp3").write_bytes(b"ID3")
+
+
+-@pytest.mark.parametrize("queued", [True, False], ids=["queued", "direct"])
++@pytest.mark.parametrize(
++    "queued, replaced", [(True, True), (True, False), (False, False)], ids=["replaced", "queued", "direct"]
++)
+ async def test_execute_reference_video_task_uses_real_media_generator_and_committer(
+-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bound_db_factory, queued: bool
++    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bound_db_factory, queued: bool, replaced: bool
+ ):
+     """端到端真实路径（覆盖队列执行与无 task_id 直接执行）：真实 ProjectManager + MediaGenerator +
+     VideoArtifactCommitter + VersionManager + ArtifactManifest + SQLite checkpoint；只替换最外层 VideoBackend.generate。"""
+@@ -262,6 +264,7 @@ async def test_execute_reference_video_task_uses_real_media_generator_and_commit
+                 assert await asyncio.to_thread(audio.read_bytes) == b"voice B"
+                 assert request.reference_audio_targets == [0]
+                 await asyncio.to_thread(pm.install_character_reference_audio, "demo", "李四", offscreen, b"ID3")
++                await asyncio.to_thread(source.write_bytes, b"voice A")
+                 # 已受理 B，恢复 A 不得复用。返回前换回 B，让产物仍能选中。
+                 with pytest.raises(ActiveTaskRequestConflict):
+                     await submit()
+@@ -329,11 +332,11 @@ async def test_execute_reference_video_task_uses_real_media_generator_and_commit
+         stage = rvt.stage_provider_media
+
+         def reupload_during_staging(*args, **kwargs):
+-            source.write_bytes(b"voice B")
++            if replaced:
++                source.write_bytes(b"voice B")
+             # 李四只说话，逐图模式不发其音频，暂存期间删除不应阻止提交。
+             pm.clear_character_reference_audio("demo", "李四")
+             staged = stage(*args, **kwargs)
+-            source.write_bytes(b"voice A")
+             return staged
+
+         monkeypatch.setattr(rvt, "stage_provider_media", reupload_during_staging)
+@@ -352,8 +355,13 @@ async def test_execute_reference_video_task_uses_real_media_generator_and_commit
+         task_id = (await submit())["task_id"]
+         # 改稿后按 5 秒计划申请 8 秒。重提比较原稿，即便另一个计划也会落到 8 秒档。
+         mutate_script_json(proj_dir, lambda s: s["video_units"][0].update(duration_seconds=5))
+-        source.write_bytes(b"voice A")
++        source.write_bytes(b"voice A" if replaced else b"voice B")
+         task = await queue.claim_next_task("video")
++        if replaced:
++            with pytest.raises(rvt.VideoCapabilityError, match="segment_storyboard_audio_unbound"):
++                await execute_generation_task(task, claimed_provider_id="ark")
++            assert not captured_requests
++            return
+         result = await execute_generation_task(task, claimed_provider_id="ark")
+         repeated = await submit()
+         assert repeated["deduped"]
 diff --git a/tests/unit/lib/script/reference_video/test_reference_video_prompt_render.py b/tests/unit/lib/script/reference_video/test_reference_video_prompt_render.py
 index 81f15bc..1cbb485 100644
 --- a/tests/unit/lib/script/reference_video/test_reference_video_prompt_render.py
@@ -3094,132 +2919,3 @@ index 62a03c3..99106e8 100644
  
      def test_duration_rejects_zero(self):
          with pytest.raises(ValidationError):
-diff --git a/lib/project/project_migrations/runner.py b/lib/project/project_migrations/runner.py
-index 186ccba..7cd024e 100644
---- a/lib/project/project_migrations/runner.py
-+++ b/lib/project/project_migrations/runner.py
-@@ -163,7 +163,11 @@ def migrate_project_dir(
-         )
-     assert status.version is not None
-     version = status.version
--    if version == CURRENT_SCHEMA_VERSION and not history_recovery_required(project_dir):
-+    if (
-+        version == CURRENT_SCHEMA_VERSION
-+        and not history_recovery_required(project_dir)
-+        and not v22_to_v23.needs_timeline_split(project_dir)
-+    ):
-         changed = False
-         if not restoring_snapshot and current_history_needs_activation(project_dir):
-             changed = activate_current_history(project_dir)
-@@ -179,9 +183,12 @@ def migrate_project_dir(
-             # 日志可能刚把已经写下的版本号回滚到了 v22，必须在恢复之后重读。
-             version = _load_schema_version(project_dir)
-             if version == CURRENT_SCHEMA_VERSION:
--                _finish_unfinished_report(project_dir)
--                return False
--            migrator = MIGRATORS.get(version)
-+                if not v22_to_v23.needs_timeline_split(project_dir):
-+                    _finish_unfinished_report(project_dir)
-+                    return False
-+                migrator = v22_to_v23.migrate_early_v23
-+            else:
-+                migrator = MIGRATORS.get(version)
-             if migrator is None:
-                 raise RuntimeError(f"no migrator from v{version}")
-             project_file = project_dir / "project.json"
-@@ -280,7 +287,9 @@ def run_project_migrations(projects_dir: Path) -> MigrationSummary:
-             assert status.version is not None
-             version = status.version
-             if version == CURRENT_SCHEMA_VERSION and not (
--                history_recovery_required(child) or current_history_needs_activation(child)
-+                history_recovery_required(child)
-+                or current_history_needs_activation(child)
-+                or v22_to_v23.needs_timeline_split(child)
-             ):
-                 clear_migration_failure(child)
-                 _finish_unfinished_report(child)
-diff --git a/tests/integration/server/services/tasks/test_execute_reference_video_task.py b/tests/integration/server/services/tasks/test_execute_reference_video_task.py
-index 13de897..849c577 100644
---- a/tests/integration/server/services/tasks/test_execute_reference_video_task.py
-+++ b/tests/integration/server/services/tasks/test_execute_reference_video_task.py
-@@ -232,9 +232,11 @@ def _seed_voice_characters(proj_dir: Path) -> None:
-     (refs_audio / "李四.mp3").write_bytes(b"ID3")
-
-
--@pytest.mark.parametrize("queued", [True, False], ids=["queued", "direct"])
-+@pytest.mark.parametrize(
-+    "queued, replaced", [(True, True), (True, False), (False, False)], ids=["replaced", "queued", "direct"]
-+)
- async def test_execute_reference_video_task_uses_real_media_generator_and_committer(
--    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bound_db_factory, queued: bool
-+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bound_db_factory, queued: bool, replaced: bool
- ):
-     """端到端真实路径（覆盖队列执行与无 task_id 直接执行）：真实 ProjectManager + MediaGenerator +
-     VideoArtifactCommitter + VersionManager + ArtifactManifest + SQLite checkpoint；只替换最外层 VideoBackend.generate。"""
-@@ -262,6 +264,7 @@ async def test_execute_reference_video_task_uses_real_media_generator_and_commit
-                 assert await asyncio.to_thread(audio.read_bytes) == b"voice B"
-                 assert request.reference_audio_targets == [0]
-                 await asyncio.to_thread(pm.install_character_reference_audio, "demo", "李四", offscreen, b"ID3")
-+                await asyncio.to_thread(source.write_bytes, b"voice A")
-                 # 已受理 B，恢复 A 不得复用。返回前换回 B，让产物仍能选中。
-                 with pytest.raises(ActiveTaskRequestConflict):
-                     await submit()
-@@ -329,11 +332,11 @@ async def test_execute_reference_video_task_uses_real_media_generator_and_commit
-         stage = rvt.stage_provider_media
-
-         def reupload_during_staging(*args, **kwargs):
--            source.write_bytes(b"voice B")
-+            if replaced:
-+                source.write_bytes(b"voice B")
-             # 李四只说话，逐图模式不发其音频，暂存期间删除不应阻止提交。
-             pm.clear_character_reference_audio("demo", "李四")
-             staged = stage(*args, **kwargs)
--            source.write_bytes(b"voice A")
-             return staged
-
-         monkeypatch.setattr(rvt, "stage_provider_media", reupload_during_staging)
-@@ -352,8 +355,13 @@ async def test_execute_reference_video_task_uses_real_media_generator_and_commit
-         task_id = (await submit())["task_id"]
-         # 改稿后按 5 秒计划申请 8 秒。重提比较原稿，即便另一个计划也会落到 8 秒档。
-         mutate_script_json(proj_dir, lambda s: s["video_units"][0].update(duration_seconds=5))
--        source.write_bytes(b"voice A")
-+        source.write_bytes(b"voice A" if replaced else b"voice B")
-         task = await queue.claim_next_task("video")
-+        if replaced:
-+            with pytest.raises(rvt.VideoCapabilityError, match="segment_storyboard_audio_unbound"):
-+                await execute_generation_task(task, claimed_provider_id="ark")
-+            assert not captured_requests
-+            return
-         result = await execute_generation_task(task, claimed_provider_id="ark")
-         repeated = await submit()
-         assert repeated["deduped"]
-diff --git a/server/agent_toolset/video_review.py b/server/agent_toolset/video_review.py
-index 72d326f..2cb7220 100644
---- a/server/agent_toolset/video_review.py
-+++ b/server/agent_toolset/video_review.py
-@@ -1,5 +1,6 @@
- """看素材工具的声明：为视频单元出联系表，以图片内容块交给 Agent 看。"""
-
-+from dramaflow.director.frames import ExtractFrame, extract_frame
- from lib.video_review.contact_sheet import MAX_FRAMES_PER_SHEET
- from server.agent_toolset.declaration import BLOCKED, ToolDeclaration, ToolImage, ToolRisk
- from server.services.media.video_review import (
-@@ -37,6 +38,17 @@ INSPECT_VIDEO_UNITS = ToolDeclaration(
-     images=inspect_video_units_images,
- )
-
--VIDEO_REVIEW_TOOLS = (INSPECT_VIDEO_UNITS,)
-+VIDEO_REVIEW_TOOLS = (
-+    INSPECT_VIDEO_UNITS,
-+    ToolDeclaration(
-+        name="extract_reference_frame",
-+        risk=ToolRisk.EDIT,
-+        description="从当前参考视频版本提取指定时刻的项目临时参考图，返回可用于正式单元正文的引用标记",
-+        request_model=ExtractFrame,
-+        migration=BLOCKED,
-+        domain_key="reference_frame",
-+        handler=extract_frame,
-+    ),
-+)
-
- __all__ = ["INSPECT_VIDEO_UNITS", "VIDEO_REVIEW_TOOLS"]

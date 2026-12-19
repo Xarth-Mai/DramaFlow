@@ -11,7 +11,7 @@ index 60fe0d0..422ff6c 100644
      @property
      def gain(self) -> float:
 diff --git a/lib/bgm/service.py b/lib/bgm/service.py
-index 2bd56fc..32f452a 100644
+index 751b3d1..cf2d9b8 100644
 --- a/lib/bgm/service.py
 +++ b/lib/bgm/service.py
 @@ -6,7 +6,9 @@
@@ -43,7 +43,7 @@ index 2bd56fc..32f452a 100644
  ]
  
  
-@@ -125,6 +132,144 @@ class BgmLibraryService:
+@@ -131,6 +138,144 @@ class BgmLibraryService:
              await asyncio.to_thread(staged.unlink, missing_ok=True)
          return track
  
@@ -188,40 +188,8 @@ index 2bd56fc..32f452a 100644
      async def _duration_us(self, path: Path) -> int:
          try:
              probe = await probe_media(path, spawn=self._spawn)
-diff --git a/lib/edit_timeline/store.py b/lib/edit_timeline/store.py
-index c473b03..904f9ae 100644
---- a/lib/edit_timeline/store.py
-+++ b/lib/edit_timeline/store.py
-@@ -273,13 +273,20 @@ def read_timeline_document(
-     if not is_timeline_id(timeline_id):
-         return None
-     path = project_dir / EDIT_TIMELINES_DIRNAME / f"episode_{episode}" / f"{timeline_id}.json"
--    if not path.is_file():
--        return None
--    try:
--        document = _parse_document(path, read_bytes)
--    except EditTimelineError:
--        return None
--    return document if document.episode == episode else None
-+    candidates = (
-+        (path,)
-+        if path.is_file()
-+        else (directory / path.name for _, directory in episode_timeline_dirs(project_dir, episode))
-+    )
-+    for candidate in candidates:
-+        if not candidate.is_file():
-+            continue
-+        try:
-+            document = _parse_document(candidate, read_bytes)
-+        except EditTimelineError:
-+            return None
-+        return document if document.episode == episode else None
-+    return None
- 
- 
- __all__ = [
 diff --git a/lib/final_cut/ffmpeg_render.py b/lib/final_cut/ffmpeg_render.py
-index 598b54e..e4678c9 100644
+index 41be0a8..1c12fb9 100644
 --- a/lib/final_cut/ffmpeg_render.py
 +++ b/lib/final_cut/ffmpeg_render.py
 @@ -19,6 +19,7 @@ from dataclasses import dataclass
@@ -244,23 +212,29 @@ index 598b54e..e4678c9 100644
 +BGM_DUCK_SIDECHAIN_FILTER = "highpass=f=250,lowpass=f=3200"
 +"""触发 BGM 自动压低的人声主频带（250–3200 Hz），减少低频环境轰鸣或高频杂音误触发。"""
 +
-+BGM_DUCK_COMPRESSOR = "sidechaincompress=threshold=0.04:ratio=4:attack=25:release=320:makeup=1:knee=4"
++BGM_DUCK_COMPRESSOR = "sidechaincompress=threshold=0.04:ratio=4:attack=25:release=320:makeup=1:knee=4:mix=0.65"
 +"""对白/旁白活跃时对 BGM 轨施加的自动闪避参数：人声开口时下压约 6–8 dB，停顿与无对白段平滑回升，兼顾短剧音乐存在感与对白清晰度。"""
  
  ACCEPTANCE_TOLERANCE_SECONDS = 0.1
  """验收时音视频流时长与剪辑时间线时长之间允许的最大偏差。"""
-@@ -216,16 +223,22 @@ def audio_mix_args(
+@@ -122,6 +129,7 @@ class AudioInput:
+     volume: float
+     fade_in_us: int
+     fade_out_us: int
++    role: str = "music"
+
+
+ def _audio_clip_chain(index: int, clip: AudioInput, start_sample: int) -> str:
+@@ -220,6 +228,8 @@ def audio_mix_args(
      *,
      narrations: Sequence[NarrationInput] = (),
-     bgm: Sequence[BgmInput] = (),
+     audio_clips: Sequence[AudioInput] = (),
 +    duck_bgm: bool = True,
-+    speech_windows: Sequence[tuple[int, int]] = (),
++    speech_windows: Sequence[tuple[int,int]] = (),
  ) -> list[str]:
      """整集混音参数：以静音垫底，每个有声片段按帧边界落位、按原声音量缩放；旁白配音从起点所在的帧边界起
--    原音量叠加；BGM 从起点所在的帧边界起按增益与音量叠加并淡入淡出，相加后限幅，整体截到成片时长。"""
-+    原音量叠加；BGM 从起点所在的帧边界起按增益与音量叠加并淡入淡出，有前景人声时经人声频带侧链柔和压低，
-+    相加后限幅，整体截到成片时长。"""
-     fps = plan.profile.fps
+     原音量叠加；音频按采样点落位并淡入淡出，相加后限幅，整体截到成片时长。"""
+@@ -227,9 +237,12 @@ def audio_mix_args(
      total_samples = _samples(plan.total_frames, fps)
      inputs: list[str] = ["-f", "lavfi", "-i", f"anullsrc=r={AUDIO_SAMPLE_RATE}:cl=stereo"]
      chains = [f"[0:a]atrim=end_sample={total_samples}[base]"]
@@ -275,7 +249,7 @@ index 598b54e..e4678c9 100644
          inputs += ["-ss", _seconds(planned.clip.source_in_us), *local_file_input(Path(planned.clip.video_path))]
          chains.append(
              f"[{index}:a:0]aresample={AUDIO_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,"
-@@ -233,24 +246,68 @@ def audio_mix_args(
+@@ -237,24 +250,68 @@ def audio_mix_args(
              f"volume={planned.clip.volume:.4f},"
              f"adelay=delays={_samples(planned.start_frame, fps)}S:all=1[a{index}]"
          )
@@ -293,15 +267,15 @@ index 598b54e..e4678c9 100644
          )
 -        labels.append(f"[a{index}]")
 +        fg_labels.append(f"[a{index}]")
-     for item in bgm:
+     for item in audio_clips:
 -        index = len(labels)
 +        index = next_index
 +        next_index += 1
          inputs += ["-ss", _seconds(item.source_in_us), *local_file_input(item.path)]
-         chains.append(_bgm_chain(index, item, _samples(plan.profile.frame_at(item.start_us), fps)))
+         chains.append(_audio_clip_chain(index, item, item.start_us * AUDIO_SAMPLE_RATE // 1_000_000))
 -        labels.append(f"[a{index}]")
 -    if len(labels) == 1:
-+        bgm_labels.append(f"[a{index}]")
++        (bgm_labels if item.role == "music" else fg_labels).append(f"[a{index}]")
 +
 +    if not fg_labels and not bgm_labels:
          chains = [f"[0:a]atrim=end_sample={total_samples}[mix]"]
@@ -350,19 +324,17 @@ index 598b54e..e4678c9 100644
          chains.append(
              f"{''.join(labels)}amix=inputs={len(labels)}:duration=first:normalize=0:dropout_transition=0,"
              # 只压超限的峰：关闭自动电平，补偿前视延迟以免整条音轨后移。
-@@ -340,17 +397,23 @@ async def render_plan_to_file(
+@@ -344,6 +401,8 @@ async def render_plan_to_file(
      narrations: Sequence[NarrationInput] = (),
-     bgm: Sequence[BgmInput] = (),
+     audio_clips: Sequence[AudioInput] = (),
      subtitles: Sequence[BurnedSubtitle] | None = None,
 +    overlays: Sequence[PlacedCharacterIntro] = (),
 +    speech_windows: Sequence[tuple[int, int]] = (),
      deadlines: RenderDeadlines = DEFAULT_RENDER_DEADLINES,
      spawn: Spawner | None = None,
  ) -> None:
-     """执行渲染规划：逐段渲染画面、整集混音，再拼接封装到 ``output``；中间文件只写在 ``workspace``。
- 
--    ``subtitles`` 不为 None 时烧入字幕（可以为空），``narrations`` 与 ``bgm`` 是要混进整集音频的旁白配音与 BGM。
-+    ``subtitles`` 不为 None 或 ``overlays`` 非空时烧入 ASS 字幕/人物介绍浮层，``narrations`` 与 ``bgm`` 是要混进整集音频的旁白配音与 BGM。
+@@ -352,9 +411,13 @@ async def render_plan_to_file(
+     ``subtitles`` 不为 None 时烧入字幕（可以为空），``narrations`` 与 ``audio_clips`` 是要混进整集音频的旁白配音与音频。
      """
      fps = plan.profile.fps
 -    burn = subtitles is not None
@@ -378,52 +350,38 @@ index 598b54e..e4678c9 100644
      segment_files: list[Path] = []
      for index, segment in enumerate(plan.segments):
          segment_file = workspace / f"segment_{index:04d}.mp4"
-@@ -365,7 +428,9 @@ async def render_plan_to_file(
+@@ -369,7 +432,9 @@ async def render_plan_to_file(
          segment_files.append(segment_file)
      audio_file = workspace / "audio.m4a"
      await _run(
--        audio_mix_args(ffmpeg, plan, audio_file, narrations=narrations, bgm=bgm),
+-        audio_mix_args(ffmpeg, plan, audio_file, narrations=narrations, audio_clips=audio_clips),
 +        audio_mix_args(
-+            ffmpeg, plan, audio_file, narrations=narrations, bgm=bgm, speech_windows=speech_windows
++            ffmpeg, plan, audio_file, narrations=narrations, audio_clips=audio_clips, speech_windows=speech_windows
 +        ),
          deadline=deadlines.for_seconds(plan.duration_seconds),
          grace=deadlines.grace,
          spawn=spawn,
 diff --git a/server/agent_toolset/edit_timelines.py b/server/agent_toolset/edit_timelines.py
-index d805928..0e1e2b6 100644
+index aaa5258..6f854a4 100644
 --- a/server/agent_toolset/edit_timelines.py
 +++ b/server/agent_toolset/edit_timelines.py
 @@ -1,5 +1,6 @@
- """剪辑时间线工具的声明：查询（列表/详情/修订/BGM）、生命周期管理（新建/改名/回滚/删除）与批量编辑。"""
+ """剪辑时间线工具的声明：查询（列表/详情/修订/项目素材）、生命周期管理（新建/改名/回滚/删除）与批量编辑。"""
  
 +from dramaflow.bgm.tools import SHARED_BGM_TOOLS
  from server.agent_toolset.declaration import BLOCKED, ToolDeclaration, ToolRisk
  from server.services.presentation.edit_timelines import (
      CopyTimelineRequest,
-@@ -27,7 +28,7 @@ GET_TIMELINE = ToolDeclaration(
-     name="get_timeline",
-     risk=ToolRisk.READ_ONLY,
-     description=(
--        "只读查询剪辑时间线信息：view=list 列出时间线（可按 episode 筛选）、view=detail 读取指定或最新修订完整 clips（subtitles[] 只列当前可见字幕的 index / source / text，裁切后 index 沿用镜头内从 0 起的原序号）/ subtitle_overrides（含失效改字）/ bgm / issues 与 revision、"
-+        "只读查询剪辑时间线信息：view=list 列出时间线（可按 episode 筛选）、view=detail 读取指定或最新修订完整 clips（subtitles[] 只列当前可见字幕的 index / source / text，裁切后 index 沿用镜头内从 0 起的原序号）/ subtitle_overrides（含失效改字）/ bgm / overlays / issues 与 revision、"
-         "view=revisions 查看修订历史、view=bgm 列出项目已上传 BGM。"
-     ),
-     request_model=GetTimelineRequest,
-@@ -97,10 +98,11 @@ EDIT_TIMELINE = ToolDeclaration(
+@@ -97,7 +98,7 @@ EDIT_TIMELINE = ToolDeclaration(
      name="edit_timeline",
      risk=ToolRisk.DESTRUCTIVE,
      request_risk=lambda req: ToolRisk.highest(
--        ToolRisk.DESTRUCTIVE if item.op in {"delete", "delete_bgm"} else ToolRisk.EDIT for item in req.operations
-+        ToolRisk.DESTRUCTIVE if item.op in {"delete", "delete_bgm", "delete_overlay"} else ToolRisk.EDIT
-+        for item in req.operations
+-        ToolRisk.DESTRUCTIVE if item.op in {"delete", "delete_audio"} else ToolRisk.EDIT for item in req.operations
++        ToolRisk.DESTRUCTIVE if item.op in {"delete", "delete_audio", "delete_overlay"} else ToolRisk.EDIT for item in req.operations
      ),
      description=(
--        "按 base_revision 原子执行一批片段/BGM/字幕操作（insert/split/delete/move/set_trim/set_volume/set_hold/set_transition/place_narration、*_bgm 与 set_subtitle），"
-+        "按 base_revision 原子执行一批片段/BGM/人物介绍浮层/字幕操作（insert/split/delete/move/set_trim/set_volume/set_hold/set_transition/place_narration、*_bgm、*_overlay 与 set_subtitle），"
-         "提交为新修订。split 按源素材秒数 source_at 分割 clip，后段继承字幕改字，普通 insert 不继承。"
-         "撤销失效改字时按 subtitle_overrides 的 clip、index、source 提交 set_subtitle，text 传 null。"
-         "任一操作非法整批不落盘并返回 operation_invalid（带 operation_index 与 allowed）；只接受最新基线，revision_conflict 时用 get_timeline(view=detail) 重读，再重新规划整批操作。"
-@@ -120,6 +122,7 @@ EDIT_TIMELINE_TOOLS = (
+         "按 base_revision 原子执行一批片段/多轨音频/字幕操作（insert/split/delete/move/set_trim/set_volume/set_hold/set_transition/place_narration、insert 支持 material_id、rebind_material、add_audio/update_audio/delete_audio 与 set_subtitle），"
+@@ -120,6 +121,7 @@ EDIT_TIMELINE_TOOLS = (
      RESTORE_TIMELINE_REVISION,
      DELETE_TIMELINE,
      EDIT_TIMELINE,

@@ -45,6 +45,26 @@ index 0000000..fb44fa9
 +
 +def downgrade() -> None:
 +    pass
+diff --git a/alembic/versions/df19ab51fd34_merge_generation_scope.py b/alembic/versions/df19ab51fd34_merge_generation_scope.py
+new file mode 100644
+index 0000000..a33af1a
+--- /dev/null
++++ b/alembic/versions/df19ab51fd34_merge_generation_scope.py
+@@ -0,0 +1,14 @@
++"""Merge native generation scope and DramaFlow management permissions."""
++
++revision = "df19ab51fd34"
++down_revision = ("ab51fd34a922", "d8f1c3a4b9e2")
++branch_labels = None
++depends_on = None
++
++
++def upgrade() -> None:
++    pass
++
++
++def downgrade() -> None:
++    pass
 diff --git a/lib/db/models/api_key.py b/lib/db/models/api_key.py
 index 31e16d1..94002f5 100644
 --- a/lib/db/models/api_key.py
@@ -94,19 +114,19 @@ index 879c3be..7ddb4e4 100644
              "created_at": row.created_at,
              "expires_at": row.expires_at,
 diff --git a/lib/db/repositories/task_repo.py b/lib/db/repositories/task_repo.py
-index 1ca1aaf..adb6b2f 100644
+index f8962c6..e2657b4 100644
 --- a/lib/db/repositories/task_repo.py
 +++ b/lib/db/repositories/task_repo.py
-@@ -21,6 +21,7 @@ from lib.db.models.task import BatchTask, GenerationBatch, Task, WorkerLease
- from lib.db.models.wakeup_delivery import AgentWakeupDelivery
+@@ -22,6 +22,7 @@ from lib.db.models.wakeup_delivery import AgentWakeupDelivery
  from lib.db.repositories.base import BaseRepository, rowcount
  from lib.episode.episode_ids import parse_episode_resource_id
+ from lib.generation.spec import GenerationSpec
 +from dramaflow.management.production_pause import ProductionPausedError, is_production_paused, pause_exists
  from lib.generation.task_failure import bound_reason, collapse_cascade_reason, encode_failure, parse_failure
  from lib.generation.task_terminal_events import TERMINAL_TASK_STATUSES
  from lib.infra.async_thread import EventLoopBridge, run_sync_transaction, settle_transaction
-@@ -241,6 +242,8 @@ class TaskRepository(BaseRepository):
-         new_task_guard: Callable[[AsyncSession, str], Awaitable[None]] | None = None,
+@@ -381,6 +382,8 @@ class TaskRepository(BaseRepository):
+         count: int = 1,
          dedupe_guard: Callable[[dict[str, Any], str], None] | None = None,
      ) -> dict[str, Any]:
 +        if await is_production_paused(self.session, project_name):
@@ -114,7 +134,7 @@ index 1ca1aaf..adb6b2f 100644
          unit_ids = tuple(dict.fromkeys((*(batch_unit_ids or ()), *((batch_unit_id,) if batch_unit_id else ()))))
          if unit_ids and batch_id is None:
              raise ValueError("batch_id and at least one batch unit id must be provided together")
-@@ -628,6 +631,7 @@ class TaskRepository(BaseRepository):
+@@ -919,6 +922,7 @@ class TaskRepository(BaseRepository):
                  Task.status == "queued",
                  Task.media_type == media_type,
                  Task.dependency_task_id.is_(None) | (dependency.status == "succeeded"),
@@ -122,7 +142,7 @@ index 1ca1aaf..adb6b2f 100644
              )
              .order_by(Task.queued_at)
              .limit(1)
-@@ -654,7 +658,7 @@ class TaskRepository(BaseRepository):
+@@ -945,7 +949,7 @@ class TaskRepository(BaseRepository):
  
          update_result = await self.session.execute(
              update(Task)
@@ -131,7 +151,7 @@ index 1ca1aaf..adb6b2f 100644
              .values(
                  status="running",
                  started_at=now,
-@@ -1015,6 +1019,7 @@ class TaskRepository(BaseRepository):
+@@ -1306,6 +1310,7 @@ class TaskRepository(BaseRepository):
                  Task.status == "running",
                  Task.execution_checkpoint_json.is_(None),
                  Task.provider_job_id.is_(None),
@@ -139,7 +159,7 @@ index 1ca1aaf..adb6b2f 100644
              )
              .values(
                  **({"payload_json": payload} if payload is not None else {}),
-@@ -1025,6 +1030,9 @@ class TaskRepository(BaseRepository):
+@@ -1316,6 +1321,9 @@ class TaskRepository(BaseRepository):
          )
          if rowcount(result) != 1:
              await self.session.rollback()
@@ -190,7 +210,7 @@ index a2a94ac..9bc7c3a 100644
                  origin_session_id=origin_session_id,
                  batch_id=batch_id,
 diff --git a/lib/generation/generation_queue.py b/lib/generation/generation_queue.py
-index fee9fd7..18aca18 100644
+index 041c503..66bc6cf 100644
 --- a/lib/generation/generation_queue.py
 +++ b/lib/generation/generation_queue.py
 @@ -24,6 +24,7 @@ from lib.db.base import DEFAULT_USER_ID
@@ -201,7 +221,7 @@ index fee9fd7..18aca18 100644
  from lib.generation.generation_batch import (
      GenerationBatchBlockedItem,
      GenerationBatchCancelResult,
-@@ -1238,6 +1239,10 @@ class GenerationQueue:
+@@ -1350,6 +1351,10 @@ class GenerationQueue:
                  page_size=page_size,
              )
  
@@ -209,11 +229,11 @@ index fee9fd7..18aca18 100644
 +        async with self._session_factory() as session:
 +            return await is_production_paused(session, project_name)
 +
-     async def get_task_stats(self, project_name: str | None = None) -> dict[str, int]:
- 
-         async with self._task_repo() as repo:
+     async def get_task_stats(
+         self, project_name: str | None = None, *, user_id: str | None = None, scope_kind: str | None = None
+     ) -> dict[str, int]:
 diff --git a/lib/generation/generation_worker.py b/lib/generation/generation_worker.py
-index ccc0325..556307c 100644
+index 08b0df8..7b671f8 100644
 --- a/lib/generation/generation_worker.py
 +++ b/lib/generation/generation_worker.py
 @@ -52,6 +52,7 @@ from lib.generation.generation_queue import (
@@ -224,7 +244,7 @@ index ccc0325..556307c 100644
  from lib.generation.render_lane import RENDER_LANE_CONCURRENCY, RENDER_MEDIA_TYPE, RENDER_PROVIDER_ID
  from lib.generation.restart_recovery import InterruptedCallSettler, RestartRecovery
  from lib.generation.task_failure import encode_failure, parse_failure
-@@ -877,10 +878,21 @@ class GenerationWorker:
+@@ -881,10 +882,21 @@ class GenerationWorker:
          if lifecycle is None:
              logger.info("开始处理任务 %s (type=%s, provider=%s)", task_id, task_type, provider_id)
  
@@ -235,7 +255,7 @@ index ccc0325..556307c 100644
 +                raise ProductionPausedError(project_name)
 +
          try:
-             if task_type in ("video", "reference_video"):
+             if task_type in ("video", "reference_video", "free_video"):
                  task["video_poll_timeout_seconds"] = await read_video_poll_timeout_seconds()
 -            result = await self._executor(task, claimed_provider_id=provider_id)
 +            await require_not_paused()
@@ -247,36 +267,8 @@ index ccc0325..556307c 100644
          except asyncio.CancelledError:
              await run_noninterruptible_async(self.queue.mark_task_interrupted(task_id))
              if lifecycle:
-diff --git a/lib/generation/media_generator.py b/lib/generation/media_generator.py
-index a11f780..006ac0f 100644
---- a/lib/generation/media_generator.py
-+++ b/lib/generation/media_generator.py
-@@ -48,6 +48,7 @@ from lib.backends.video_capabilities import billed_audio_for_request
- from lib.billing.ledger import Ledger
- from lib.config.service import DEFAULT_VIDEO_POLL_TIMEOUT_SECONDS
- from lib.db.base import DEFAULT_USER_ID
-+from dramaflow.management.production_pause import require_production_submission_allowed
- from lib.generation.deleted_target import trash_result_if_target_deleted
- from lib.generation.video_request_facts import DEFAULT_PLANNED_DURATION_SECONDS
- from lib.infra.async_thread import run_noninterruptible_sync, run_sync_transaction
-@@ -725,6 +726,7 @@ class MediaGenerator:
- 
-         async def _call_once(compressed: list[CompressedRef]) -> Any:
-             nonlocal submit_boundary_crossed
-+            await require_production_submission_allowed()
-             if not submit_boundary_crossed:
-                 submit_boundary_crossed = True
-                 if before_submit is not None:
-@@ -1058,6 +1060,7 @@ class MediaGenerator:
-                 )
-                 if before_submit is not None:
-                     await before_submit()
-+                await require_production_submission_allowed()
-                 result = await self._audio_backend.synthesize(request)
-                 if not await run_noninterruptible_sync(staged_path.is_file):
-                     raise RuntimeError("audio backend completed without a regular output file")
 diff --git a/server/agent_runtime/service.py b/server/agent_runtime/service.py
-index e32fb75..ea52a62 100644
+index 73ab779..85cae75 100644
 --- a/server/agent_runtime/service.py
 +++ b/server/agent_runtime/service.py
 @@ -145,10 +145,12 @@ class AssistantService:
@@ -302,7 +294,7 @@ index e32fb75..ea52a62 100644
              if meta is None:
                  raise WakeupBlockedError("session_deleted")
 diff --git a/server/agent_runtime/wakeup_delivery.py b/server/agent_runtime/wakeup_delivery.py
-index fe6a08b..6bbc408 100644
+index fe6a08b..0ece2e2 100644
 --- a/server/agent_runtime/wakeup_delivery.py
 +++ b/server/agent_runtime/wakeup_delivery.py
 @@ -37,6 +37,7 @@ from lib.generation.generation_queue import (
@@ -388,7 +380,7 @@ index fe6a08b..6bbc408 100644
              assert batch.terminal_payload is not None
              outcome = await self._deliver_pending(
                  delivery,
-@@ -282,6 +299,54 @@ class WakeupDeliveryCoordinator:
+@@ -282,6 +299,55 @@ class WakeupDeliveryCoordinator:
              outcomes.append(outcome)
          return outcomes
  
@@ -411,13 +403,14 @@ index fe6a08b..6bbc408 100644
 +                "task_id": member.task_id,
 +                "done": False,
 +            }
-+            if batch.operation == "generate_storyboards":
++            if batch.operation in {"generate_storyboards", "generate_videos"}:
++                kind = "storyboards" if batch.operation == "generate_storyboards" else (
++                    "reference_videos" if member.task_type == "reference_video" else "videos"
++                )
 +                payload["review"] = {
-+                    "tool": "inspect_images",
-+                    "args": {"resource_type": "storyboard", "ids": [member.unit_id]},
++                    "tool": "inspect_media",
++                    "args": {"targets": [{"kind": "target", "resource_type": kind, "resource_id": member.unit_id}]},
 +                }
-+            elif batch.operation == "generate_videos":
-+                payload["review"] = {"tool": "inspect_video_units", "args": {"unit_ids": [member.unit_id]}}
 +            async with self._session_locks.lock_for(parent.origin_session_id), self._session_factory() as db:
 +                repo = WakeupDeliveryRepository(db)
 +                current_parent = await repo.get(parent.delivery_id)
@@ -443,7 +436,7 @@ index fe6a08b..6bbc408 100644
      async def on_delegated_task_terminal(
          self,
          delivery_id: str,
-@@ -364,9 +429,12 @@ class WakeupDeliveryCoordinator:
+@@ -364,9 +430,12 @@ class WakeupDeliveryCoordinator:
                      return "suppressed"
  
          if delivery.source_kind == "generation_batch":
@@ -457,7 +450,7 @@ index fe6a08b..6bbc408 100644
              assert batch.terminal_payload is not None
              return await self._deliver_pending(
                  delivery,
-@@ -431,7 +499,7 @@ class WakeupDeliveryCoordinator:
+@@ -431,7 +500,7 @@ class WakeupDeliveryCoordinator:
  
              terminal_payload = fresh.terminal_payload
              if terminal_payload is None and fresh.source_kind == "generation_batch":
@@ -466,7 +459,7 @@ index fe6a08b..6bbc408 100644
                  if batch is not None and batch.terminal_payload is not None:
                      terminal_payload = batch.terminal_payload.model_dump(mode="json")
              if terminal_payload is None:
-@@ -481,7 +549,7 @@ class WakeupDeliveryCoordinator:
+@@ -481,7 +550,7 @@ class WakeupDeliveryCoordinator:
              return "project_mismatch"
          return None
  
@@ -475,7 +468,7 @@ index fe6a08b..6bbc408 100644
          self,
          delivery: WakeupDeliveryRecord,
          *,
-@@ -526,10 +594,14 @@ class WakeupDeliveryCoordinator:
+@@ -526,10 +595,14 @@ class WakeupDeliveryCoordinator:
                          user_id=delivery.user_id,
                          resolver=resolver,
                      )
@@ -491,7 +484,7 @@ index fe6a08b..6bbc408 100644
      async def _deliver_pending(
          self,
          delivery: WakeupDeliveryRecord,
-@@ -537,11 +609,22 @@ class WakeupDeliveryCoordinator:
+@@ -537,11 +610,22 @@ class WakeupDeliveryCoordinator:
          terminal_payload: dict[str, Any],
          batch_read_model: dict[str, Any] | None,
      ) -> str:
@@ -518,7 +511,7 @@ index fe6a08b..6bbc408 100644
  
              ineligible_reason = await self._check_session_ineligible(fresh)
              if ineligible_reason is not None:
-@@ -561,6 +644,7 @@ class WakeupDeliveryCoordinator:
+@@ -561,6 +645,7 @@ class WakeupDeliveryCoordinator:
              if not claimed:
                  return "skipped"
  
@@ -526,7 +519,7 @@ index fe6a08b..6bbc408 100644
              envelope = WakeupDeliveryEnvelope(
                  delivery_id=fresh.delivery_id,
                  origin_session_id=fresh.origin_session_id,
-@@ -568,7 +652,7 @@ class WakeupDeliveryCoordinator:
+@@ -568,7 +653,7 @@ class WakeupDeliveryCoordinator:
                  user_id=fresh.user_id,
                  tool_call_id=fresh.tool_call_id,
                  source_kind=fresh.source_kind,
@@ -535,7 +528,7 @@ index fe6a08b..6bbc408 100644
                  delegated_session_id=fresh.delegated_session_id,
                  operation=fresh.operation,
                  terminal_payload=terminal_payload,
-@@ -576,7 +660,7 @@ class WakeupDeliveryCoordinator:
+@@ -576,7 +661,7 @@ class WakeupDeliveryCoordinator:
                  summary_text=format_wakeup_summary(
                      source_kind=fresh.source_kind,
                      operation=fresh.operation,
@@ -545,7 +538,7 @@ index fe6a08b..6bbc408 100644
                      terminal_payload=terminal_payload,
                  ),
 diff --git a/server/agent_toolset/remote.py b/server/agent_toolset/remote.py
-index b6bcd75..0c6379c 100644
+index efd300b..e61bfa4 100644
 --- a/server/agent_toolset/remote.py
 +++ b/server/agent_toolset/remote.py
 @@ -19,7 +19,6 @@ from mcp.shared.exceptions import MCPError
@@ -556,8 +549,8 @@ index b6bcd75..0c6379c 100644
  from lib.project.project_manager import ProjectManager
  from lib.project.project_path_text import project_path_spellings, relativize_project_paths
  from server.agent_toolset.declaration import (
-@@ -33,6 +32,28 @@ from server.agent_toolset.envelope import encode_outcome
- from server.mcp.tool_metadata import tool_annotations, tool_description
+@@ -34,6 +33,28 @@ from server.mcp.tool_metadata import tool_annotations, tool_description
+ from server.services.media.material_upload import fingerprint
  from server.services.runtime import CallerContext, ProjectScope, Services, ToolOutcome, ToolProblem
  
 +MANAGEMENT_ONLY_TOOL_IDS = frozenset({"get_production_status", "manage_production"})
@@ -585,16 +578,16 @@ index b6bcd75..0c6379c 100644
  PROJECT_PROPERTY: dict[str, Any] = {
      "type": "string",
      "description": "目标项目的项目名（list_projects 返回的 name）；每次调用都须显式指定",
-@@ -43,7 +64,7 @@ def authenticated_caller() -> CallerContext:
+@@ -44,7 +65,7 @@ def authenticated_caller() -> CallerContext:
      token = get_access_token()
      if token is None:
          raise RuntimeError("authenticated MCP request has no access token")
--    return CallerContext(user_id=DEFAULT_USER_ID, source="mcp")
-+    return CallerContext(user_id=token.client_id, source="mcp")
+-    return CallerContext(user_id=DEFAULT_USER_ID, source="mcp", token_fingerprint=fingerprint(token.token))
++    return CallerContext(user_id=token.client_id, source="mcp", token_fingerprint=fingerprint(token.token))
  
  
  def resolve_project_scope(project: object, projects: ProjectManager) -> ProjectScope:
-@@ -134,6 +155,20 @@ def remote_tool(
+@@ -135,6 +156,20 @@ def remote_tool(
      caller: Callable[[], CallerContext] = authenticated_caller,
  ) -> _DeclaredRemoteTool:
      async def invoke(arguments: dict[str, Any]) -> CallToolResult:
@@ -616,10 +609,10 @@ index b6bcd75..0c6379c 100644
              return remote_result(
                  declaration, await invoke_unscoped_declaration(declaration, arguments, caller(), services)
 diff --git a/server/http/auth.py b/server/http/auth.py
-index 8c93e00..5c59deb 100644
+index f464231..4ef801d 100644
 --- a/server/http/auth.py
 +++ b/server/http/auth.py
-@@ -392,7 +392,12 @@ async def verify_api_key(token: str) -> dict | None:
+@@ -400,7 +400,12 @@ async def verify_api_key(token: str) -> dict | None:
          except ValueError, TypeError:
              logger.warning("API Key expires_at 值格式无法解析，忽略过期检查: %r", expires_at)
  
@@ -633,7 +626,7 @@ index 8c93e00..5c59deb 100644
      _set_api_key_cache(key_hash, payload, expires_at_ts=expires_at_monotonic)
  
      import asyncio
-@@ -432,6 +437,8 @@ async def _verify_and_get_payload_async(token: str) -> dict:
+@@ -440,6 +445,8 @@ async def _verify_and_get_payload_async(token: str) -> dict:
                  detail="API Key 无效、已过期或不存在",
                  headers={"WWW-Authenticate": "Bearer"},
              )
@@ -642,7 +635,7 @@ index 8c93e00..5c59deb 100644
          return payload
      return _verify_and_get_payload(token)
  
-@@ -441,7 +448,7 @@ def _payload_to_user(payload: dict) -> CurrentUserInfo:
+@@ -449,7 +456,7 @@ def _payload_to_user(payload: dict) -> CurrentUserInfo:
      from lib.db.base import DEFAULT_USER_ID
  
      sub = payload.get("sub", "")
@@ -726,10 +719,10 @@ index 16f3787..58d14c1 100644
      "可用 cancel_generation_batch 取消排队任务。"
  )
 diff --git a/server/routers/agent/assistant.py b/server/routers/agent/assistant.py
-index 340d641..0a7a055 100644
+index ed852ad..6ae64c9 100644
 --- a/server/routers/agent/assistant.py
 +++ b/server/routers/agent/assistant.py
-@@ -251,7 +251,10 @@ async def send_message(
+@@ -232,7 +232,10 @@ async def send_message(
          if "permission_mode" in req.model_fields_set:
              kwargs["permission_mode_provided"] = True
              kwargs["permission_mode"] = req.permission_mode

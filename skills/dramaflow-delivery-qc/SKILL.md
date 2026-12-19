@@ -16,8 +16,8 @@ Before selecting ranges or correcting picture, consult [editing and finishing](r
 
 ## Mandatory Acceptance Loop
 
-1. **Blind watch first, then compare against script**: when running `inspect_video_units`, describe what the footage actually communicates first, then verify against the formal script, shot numbers, verbatim lines, and approved asset sheets. Immediately reject split-grid collages, picture-in-picture, multi-head/face drift, or unauthorized text/watermarks.
-2. **Inspect seam boundaries**: for adjacent units with action handoffs, posture transitions, wardrobe changes, or prop transfers, call `inspect_video_units(unit_ids=[...], boundary_frames=true)` in playback order to compare outgoing tail frames against incoming head frames; use `at_seconds` for targeted spot checks on suspected lip-sync or cut issues.
+1. **Blind watch first, then compare against script**: when running `inspect_media`, describe what the footage actually communicates first, then verify against the formal script, shot numbers, verbatim lines, and approved asset sheets. Immediately reject split-grid collages, picture-in-picture, multi-head/face drift, or unauthorized text/watermarks.
+2. **Inspect seam boundaries**: for adjacent units with action handoffs, posture transitions, wardrobe changes, or prop transfers, call `inspect_media(targets=[...], mode="contact_sheet")` in playback order to compare outgoing tail frames against incoming head frames; use `timestamps_seconds` for targeted spot checks on suspected lip-sync or cut issues.
 3. **Verify forced-aligned subtitles, vocal audio, BGM mix, and character intros**:
    - Final cuts require recorded FunASR `fa-zh` forced-aligned timestamps (`timing == "recorded"` and `alignment_needs_check == false`). If any unit flags `alignment_needs_check` or drifts from actual speech, inspect the audio and realign or repair the unit—never treat mechanical estimates as accepted alignment.
    - Check every line for clipped final syllables, voice bleed across speakers, foreground/background vocal hierarchy clarity, and silent on-screen actors keeping closed lips.

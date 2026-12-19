@@ -221,7 +221,7 @@ def test_timeline_placement_maps_and_trims_aligned_subtitles() -> None:
         clips=(
             EditClip(
                 id="c1",
-                unit_id="E1U9",
+                source={"kind": "shot", "unit_id": "E1U9"},
                 source_volume=1.0,
                 trim=ClipTrim(in_us=1_500_000, out_us=10_000_000, basis_version=1),
             ),

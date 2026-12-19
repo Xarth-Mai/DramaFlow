@@ -1,5 +1,5 @@
 diff --git a/lib/backends/audio_backends/base.py b/lib/backends/audio_backends/base.py
-index be785f3cc..7b8d2a49e 100644
+index be785f3..7b8d2a4 100644
 --- a/lib/backends/audio_backends/base.py
 +++ b/lib/backends/audio_backends/base.py
 @@ -12,6 +12,7 @@ class AudioCapability(StrEnum):
@@ -27,7 +27,7 @@ index be785f3cc..7b8d2a49e 100644
  
  class AudioBackend(Protocol):
 diff --git a/lib/backends/audio_backends/minimax.py b/lib/backends/audio_backends/minimax.py
-index d494ac70c..a9b0d0b8a 100644
+index d494ac7..a9b0d0b 100644
 --- a/lib/backends/audio_backends/minimax.py
 +++ b/lib/backends/audio_backends/minimax.py
 @@ -63,6 +63,7 @@ class MiniMaxAudioBackend:
@@ -86,7 +86,7 @@ index d494ac70c..a9b0d0b8a 100644
 +
 +        return await run_noninterruptible_sync(decode)
 diff --git a/lib/backends/audio_profiles.py b/lib/backends/audio_profiles.py
-index f3ed314d2..65bd7fac3 100644
+index f3ed314..65bd7fa 100644
 --- a/lib/backends/audio_profiles.py
 +++ b/lib/backends/audio_profiles.py
 @@ -2,10 +2,17 @@
@@ -108,7 +108,7 @@ index f3ed314d2..65bd7fac3 100644
  class VoiceOption:
      """音色目录条目。``id`` 是合成请求携带的 ``voice`` 参数值，``label`` 是给人看的展示名。"""
 diff --git a/lib/backends/builtin_endpoints.py b/lib/backends/builtin_endpoints.py
-index d71f71323..eddef4742 100644
+index d71f713..eddef47 100644
 --- a/lib/backends/builtin_endpoints.py
 +++ b/lib/backends/builtin_endpoints.py
 @@ -45,6 +45,7 @@ PROVIDER_ONLY_ENDPOINTS: Mapping[str, str] = {
@@ -120,7 +120,7 @@ index d71f71323..eddef4742 100644
          "openai-images-edits": "image",
          "openai-images-generations": "image",
 diff --git a/lib/backends/endpoint_prefill.py b/lib/backends/endpoint_prefill.py
-index 27620eaca..5cbca3148 100644
+index 27620ea..5cbca31 100644
 --- a/lib/backends/endpoint_prefill.py
 +++ b/lib/backends/endpoint_prefill.py
 @@ -17,7 +17,7 @@ _GEMINI_INTERACTIONS_ENDPOINTS = {
@@ -142,7 +142,7 @@ index 27620eaca..5cbca3148 100644
          if _QWEN_AUDIO_TTS_PATTERN.search(model_id):
              return "dashscope-speech-synthesizer"
 diff --git a/lib/backends/video_frame_slots.py b/lib/backends/video_frame_slots.py
-index 2bbe1154c..06e76a8ad 100644
+index 2bbe115..06e76a8 100644
 --- a/lib/backends/video_frame_slots.py
 +++ b/lib/backends/video_frame_slots.py
 @@ -36,6 +36,7 @@ __all__ = [
@@ -185,7 +185,7 @@ index 2bbe1154c..06e76a8ad 100644
      if caps is not None and not has_image and not caps.text_to_video:
          raise VideoCapabilityError("video_capability_missing_t2v", provider=provider, model=model)
 diff --git a/lib/config/model_setting_keys.py b/lib/config/model_setting_keys.py
-index 1a7786e21..6508d4e88 100644
+index 1a7786e..6508d4e 100644
 --- a/lib/config/model_setting_keys.py
 +++ b/lib/config/model_setting_keys.py
 @@ -15,6 +15,7 @@ GLOBAL_MODEL_SETTING_KEYS: tuple[str, ...] = (
@@ -214,7 +214,7 @@ index 1a7786e21..6508d4e88 100644
      "text_backend_simple": "text",
      "text_backend_complex": "text",
 diff --git a/lib/config/tts.py b/lib/config/tts.py
-index 9f6a7af59..dbff54b86 100644
+index 9f6a7af..dbff54b 100644
 --- a/lib/config/tts.py
 +++ b/lib/config/tts.py
 @@ -4,7 +4,7 @@ from typing import Any
@@ -245,7 +245,7 @@ index 9f6a7af59..dbff54b86 100644
          official_host=bool(host and is_official_openai_base_url(host.base_url)),
      )
 diff --git a/lib/custom_provider/declarative_backend.py b/lib/custom_provider/declarative_backend.py
-index e94ebae36..732aeabbc 100644
+index e94ebae..732aeab 100644
 --- a/lib/custom_provider/declarative_backend.py
 +++ b/lib/custom_provider/declarative_backend.py
 @@ -988,9 +988,7 @@ class DeclarativeVideoBackend(ProviderJobIdPersistenceMixin):
@@ -276,7 +276,7 @@ index e94ebae36..732aeabbc 100644
  
      async def _poll_download(
 diff --git a/lib/custom_provider/declarative_image_inputs.py b/lib/custom_provider/declarative_image_inputs.py
-index 28f562872..f3cc25aab 100644
+index 28f5628..f3cc25a 100644
 --- a/lib/custom_provider/declarative_image_inputs.py
 +++ b/lib/custom_provider/declarative_image_inputs.py
 @@ -214,6 +214,10 @@ async def prepare_declarative_inputs(
@@ -313,7 +313,7 @@ index 28f562872..f3cc25aab 100644
                  if not ref_paths:
                      prepared_asset = None
 diff --git a/lib/custom_provider/endpoints.py b/lib/custom_provider/endpoints.py
-index 1c31841de..42ac6b82c 100644
+index 1c31841..42ac6b8 100644
 --- a/lib/custom_provider/endpoints.py
 +++ b/lib/custom_provider/endpoints.py
 @@ -27,6 +27,11 @@ from lib.backends.audio_backends.dashscope_speech_synthesizer import (
@@ -411,7 +411,7 @@ index 1c31841de..42ac6b82c 100644
      ),
      "gemini-tts": EndpointSpec(
 diff --git a/lib/material/external_image_supply.py b/lib/material/external_image_supply.py
-index 3fc55dd3d..17d3dc257 100644
+index 14e36b3..499bd75 100644
 --- a/lib/material/external_image_supply.py
 +++ b/lib/material/external_image_supply.py
 @@ -89,8 +89,9 @@ PURPOSE_BY_HOLDER_KIND: dict[HolderKind, str] = {
@@ -426,7 +426,7 @@ index 3fc55dd3d..17d3dc257 100644
  _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
  _RETRY_BASE = timedelta(minutes=5)
  _RETRY_CAP = timedelta(hours=6)
-@@ -846,7 +847,7 @@ async def issue_external_image_url(
+@@ -848,7 +849,7 @@ async def issue_external_image_url(
          raise ValueError(f"unsupported lease purpose: {resolved_purpose!r}")
      digest = _validate_digest(source.content_digest)
      file_ext = _normalize_file_ext(source.file_ext)
@@ -435,7 +435,7 @@ index 3fc55dd3d..17d3dc257 100644
  
      async with session_factory() as session:
          connection = await ObjectStorageConnectionRepository(session).get()
-@@ -969,7 +970,7 @@ async def verify_and_read_public_relay(
+@@ -971,7 +972,7 @@ async def verify_and_read_public_relay(
          return "denied", None
  
      content_type = (
@@ -444,7 +444,7 @@ index 3fc55dd3d..17d3dc257 100644
      )
      return "ok", PublicRelayPayload(
          lease_id=lease.lease_id,
-@@ -1278,7 +1279,7 @@ def _resolve_local_image_ext(path: Path, data: bytes) -> str:
+@@ -1281,7 +1282,7 @@ def _resolve_local_image_ext(path: Path, data: bytes) -> str:
      if mime is not None and mime in _MIME_TO_IMAGE_EXT:
          return _MIME_TO_IMAGE_EXT[mime]
      suffix = path.suffix.lower()
@@ -453,7 +453,7 @@ index 3fc55dd3d..17d3dc257 100644
          return suffix
      return ".png"
  
-@@ -1332,7 +1333,7 @@ def _resolve_frozen_source_sync(
+@@ -1335,7 +1336,7 @@ def _resolve_frozen_source_sync(
      if direct is not None:
          _project_path, work_file = direct
          ext = work_file.extension or Path(work_file.path).suffix.lower()
@@ -462,7 +462,7 @@ index 3fc55dd3d..17d3dc257 100644
          return FrozenImageSource(
              content_digest=work_file.digest,
              file_ext=file_ext,
-@@ -1350,7 +1351,7 @@ def _resolve_frozen_source_sync(
+@@ -1353,7 +1354,7 @@ def _resolve_frozen_source_sync(
              _project_path, work_file = remote
              if hmac.compare_digest(work_file.digest, frozen_digest):
                  ext = work_file.extension or Path(work_file.path).suffix.lower()
@@ -472,7 +472,7 @@ index 3fc55dd3d..17d3dc257 100644
                      content_digest=frozen_digest,
                      file_ext=file_ext,
 diff --git a/lib/references/reference_compression.py b/lib/references/reference_compression.py
-index 34199349a..75450a445 100644
+index cbc642f..61bf0b7 100644
 --- a/lib/references/reference_compression.py
 +++ b/lib/references/reference_compression.py
 @@ -14,7 +14,7 @@ import contextlib
@@ -540,7 +540,7 @@ index 34199349a..75450a445 100644
          step += 1
  
 diff --git a/lib/video_runtime/audio.py b/lib/video_runtime/audio.py
-index e90bd5fa8..05662a413 100644
+index e90bd5f..05662a4 100644
 --- a/lib/video_runtime/audio.py
 +++ b/lib/video_runtime/audio.py
 @@ -6,11 +6,14 @@
@@ -668,7 +668,7 @@ index e90bd5fa8..05662a413 100644
              raise ValueError(f"expected audio endpoint: {spec.endpoint}")
          return backend
 diff --git a/packages/arcreel-market-core/src/arcreel_market_core/endpoint_definition/validator.py b/packages/arcreel-market-core/src/arcreel_market_core/endpoint_definition/validator.py
-index 1cb6fcbc7..af87af9c0 100644
+index 1cb6fcb..af87af9 100644
 --- a/packages/arcreel-market-core/src/arcreel_market_core/endpoint_definition/validator.py
 +++ b/packages/arcreel-market-core/src/arcreel_market_core/endpoint_definition/validator.py
 @@ -560,7 +560,7 @@ class _SemanticChecker:
@@ -681,7 +681,7 @@ index 1cb6fcbc7..af87af9c0 100644
                      join_path(join_path("inputs", name), "encoding"),
                      DefinitionErrorCode.INPUT_ENCODING_NOT_ALLOWED,
 diff --git a/packages/arcreel-market-core/tests/endpoint_definition/test_endpoint_definition_validator.py b/packages/arcreel-market-core/tests/endpoint_definition/test_endpoint_definition_validator.py
-index 95234f532..a6fc799fb 100644
+index 95234f5..a6fc799 100644
 --- a/packages/arcreel-market-core/tests/endpoint_definition/test_endpoint_definition_validator.py
 +++ b/packages/arcreel-market-core/tests/endpoint_definition/test_endpoint_definition_validator.py
 @@ -390,13 +390,14 @@ class TestUrlInputEncoding:
@@ -703,10 +703,10 @@ index 95234f532..a6fc799fb 100644
 +        assert diagnostics.valid
 +        assert diagnostics.errors == ()
 diff --git a/server/routers/providers/custom_providers.py b/server/routers/providers/custom_providers.py
-index 799c02505..e8af18d5b 100644
+index bf8de6d..7b4a664 100644
 --- a/server/routers/providers/custom_providers.py
 +++ b/server/routers/providers/custom_providers.py
-@@ -119,6 +119,7 @@ _BACKEND_SETTING_KEYS = (
+@@ -120,6 +120,7 @@ _BACKEND_SETTING_KEYS = (
      "default_image_backend_i2i",
      "default_text_backend",
      "default_audio_backend",
@@ -714,7 +714,7 @@ index 799c02505..e8af18d5b 100644
      "text_backend_simple",
      "text_backend_complex",
  )
-@@ -126,6 +127,7 @@ _BACKEND_SETTING_KEYS = (
+@@ -127,6 +128,7 @@ _BACKEND_SETTING_KEYS = (
  _PROJECT_BACKEND_KEYS = (
      "video_backend",
      "audio_backend",

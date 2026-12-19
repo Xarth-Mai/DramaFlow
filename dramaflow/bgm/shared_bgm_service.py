@@ -1,6 +1,7 @@
 """Host-neutral shared BGM library tools: browse/filter catalog and register into a project."""
 
 import asyncio
+from lib.material.materials import find_bgm_material
 from dataclasses import dataclass
 from typing import Any
 
@@ -92,6 +93,7 @@ class RegisteredBgmItem(BaseModel):
 
     shared_id: str
     bgm_id: str
+    material_id: str
     name: str
     duration: float
     reused: bool
@@ -179,10 +181,12 @@ async def register_shared_bgm(
     try:
         for shared_id in dict.fromkeys(request.value.shared_ids):
             track, reused = await service.register_shared(scope.project_name, shared_id)
+            material = await asyncio.to_thread(find_bgm_material, services.projects.get_project_path(scope.project_name), track.id)
             registered.append(
                 RegisteredBgmItem(
                     shared_id=shared_id,
                     bgm_id=track.id,
+                    material_id=material.id,
                     name=track.name,
                     duration=track.duration,
                     reused=reused,
@@ -222,7 +226,7 @@ def register_shared_bgm_summary(result: RegisterSharedBgmResult) -> str:
     lines = []
     for item in result.registered:
         tag = "复用已有" if item.reused else "新登记"
-        lines.append(f"- {item.shared_id} -> {item.bgm_id}「{item.name}」{item.duration}s（{tag}）")
+        lines.append(f"- {item.shared_id} -> {item.material_id}「{item.name}」{item.duration}s（{tag}）")
     return "\n".join(lines)
 
 

@@ -184,12 +184,12 @@ async def test_native_script_patch_and_sparse_queue(tmp_path, monkeypatch):
     from lib.artifacts.artifact_activation import active_artifact_currency_resolver
     from lib.script.blank_script import start_blank_script
     from lib.script.script_batch_edit import script_revision
-    from server.agent_toolset.toolset import REVIEW_ROLE_TOOL_IDS, SESSION_ALLOWED_TOOL_IDS
+    from server.agent_toolset.toolset import READ_ONLY_TOOL_IDS, SESSION_ALLOWED_TOOL_IDS
     from server.services.admission.storyboard_batch import plan_storyboard_image_batch
     from server.services.episodes.script_editing import PatchEpisodeScriptRequest, patch_episode_script
 
     tools = {"manage_episode", "patch_episode_script", "extract_reference_frame"}
-    assert tools <= SESSION_ALLOWED_TOOL_IDS and tools.isdisjoint(REVIEW_ROLE_TOOL_IDS)
+    assert tools <= SESSION_ALLOWED_TOOL_IDS and tools.isdisjoint(READ_ONLY_TOOL_IDS)
     pm = ProjectManager(tmp_path)
     pm.create_project("demo", content_mode="drama")
     pm.create_project_metadata("demo", "Drama", "", "drama", extras={"generation_mode": "reference_video"})
@@ -262,8 +262,8 @@ async def test_manager_selects_only_callers_codex_without_starting_real_session(
     monkeypatch.setattr(tools, "migration_gate", AsyncMock(return_value=None))
     monkeypatch.setattr(tools, "_sessions", AsyncMock(return_value=[]))
     monkeypatch.setattr(tools, "whole_source_files", lambda _: ["source.txt"])
-    connections = AsyncMock(return_value=[SimpleNamespace(id=1, engine_kind="claude_code", is_active=True)])
-    monkeypatch.setattr(tools.AgentConnectionRepository, "list_for_user", connections)
+    connections = AsyncMock(return_value=[SimpleNamespace(id=1, engine_kind="claude_code", is_default=True)])
+    monkeypatch.setattr(tools.AgentRepository, "list_for_user", connections)
     services = SimpleNamespace(
         projects=SimpleNamespace(load_project=lambda _: {}),
         sessions=nullcontext,
@@ -281,6 +281,6 @@ async def test_manager_selects_only_callers_codex_without_starting_real_session(
     assert (await tools.manage_production(*args)).problem.code == "agent_connection_unavailable"
     connections.assert_awaited_once_with("owner")
     assistant.send_or_create.assert_not_called()
-    connections.return_value.append(SimpleNamespace(id=2, engine_kind="codex", is_active=False))
+    connections.return_value.append(SimpleNamespace(id=2, engine_kind="codex", is_default=False))
     assert (await tools.manage_production(*args)).value == {"id": "mock"}
-    assert assistant.send_or_create.await_args.kwargs["connection_id"] == 2
+    assert assistant.send_or_create.await_args.kwargs["agent_id"] == 2

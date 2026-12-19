@@ -1,5 +1,5 @@
 diff --git a/NOTICE b/NOTICE
-index c893ae56a..60b5c738d 100644
+index c893ae5..60b5c73 100644
 --- a/NOTICE
 +++ b/NOTICE
 @@ -107,4 +107,13 @@ ArcReel 随附 lib/subtitle_style/fonts/SourceHanSansCN-Bold.otf，即 Adobe 思
@@ -17,13 +17,13 @@ index c893ae56a..60b5c738d 100644
 +
  ==== End of Notices ====
 diff --git a/pyproject.toml b/pyproject.toml
-index 5db4f00c1..9ba9ffacc 100644
+index 1524b5e..d2f81ed 100644
 --- a/pyproject.toml
 +++ b/pyproject.toml
-@@ -47,6 +47,10 @@ dependencies = [
-     "anthropic>=2.0.0",
+@@ -48,6 +48,10 @@ dependencies = [
      "boto3>=1.44.13",
      "botocore>=1.44.13",
+     "tzdata>=2025.2 ; sys_platform == 'win32'",
 +    "dramaflow",
 +    "funasr==1.4.29",
 +    "torch==2.15.0",
@@ -31,7 +31,7 @@ index 5db4f00c1..9ba9ffacc 100644
  ]
  
  [dependency-groups]
-@@ -72,11 +76,19 @@ dev = [
+@@ -73,11 +77,19 @@ dev = [
  ]
  
  [tool.uv.workspace]
@@ -52,9 +52,9 @@ index 5db4f00c1..9ba9ffacc 100644
  
  [build-system]
  requires = ["hatchling"]
-@@ -258,6 +270,7 @@ DEP002 = [
-     "python-multipart", # Starlette 解析 multipart/form-data 的后端
+@@ -260,6 +272,7 @@ DEP002 = [
      "socksio",
+     "tzdata",           # Windows 上由标准库 zoneinfo 按需加载
      "lxml",             # BeautifulSoup 的 lxml / lxml-xml 解析器后端
 +    "torchaudio",       # FunASR fa-zh 运行时 fbank 特征提取后端
      "pytest-testmon",   # pytest 插件，经 entry point 加载；按改动选测试，用法见 docs/agents/testing.md

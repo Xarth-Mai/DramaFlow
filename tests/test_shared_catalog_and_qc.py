@@ -8,9 +8,10 @@ import pytest
 
 from dramaflow.bgm.qc import audit_timeline_bgm
 from dramaflow.bgm.shared_catalog import load_shared_bgm_catalog, search_shared_bgm
+from lib.material.materials import find_bgm_material
 from lib.bgm.service import BgmError, BgmLibraryService
-from lib.edit_timeline.model import BgmClip, ClipTrim, EditTimelineContent
-from lib.final_cut.ffmpeg_render import BGM_DUCK_COMPRESSOR, BGM_DUCK_SIDECHAIN_FILTER, BgmInput, audio_mix_args
+from lib.edit_timeline.model import AudioClip, ClipTrim, EditTimelineContent
+from lib.final_cut.ffmpeg_render import BGM_DUCK_COMPRESSOR, BGM_DUCK_SIDECHAIN_FILTER, AudioInput, audio_mix_args
 from lib.final_cut.render_plan import OutputProfile, plan_render
 from lib.infra.content_digest import sha256_file
 from lib.jianying_draft.placement import PlacedClip
@@ -121,10 +122,10 @@ async def test_audit_timeline_bgm_catches_out_of_range_and_license_restrictions(
     track, _ = await BgmLibraryService(pm).register_shared("demo-qc", "bgm_001", catalog_root=shared_root)
 
     content = EditTimelineContent(
-        bgm=(
-            BgmClip(
+        audio_clips=(
+            AudioClip(
                 id="b1",
-                bgm_id=track.id,
+                material_id=find_bgm_material(pm.get_project_path("demo-qc"), track.id).id, role="music",
                 start_us=0,
                 in_us=0,
                 out_us=160_000_000,  # exceeds 150s
@@ -162,14 +163,14 @@ def test_audio_mix_args_applies_speech_band_sidechain_ducking_when_fg_and_bgm_pr
         transition_to_next=None,
     )
     plan = plan_render((clip,), profile)
-    bgm = (BgmInput(path=tmp_path / "bgm.mp3", start_us=0, source_in_us=0, duration_us=5_000_000, volume=0.22, fade_in_us=500_000, fade_out_us=500_000),)
+    bgm = (AudioInput(path=tmp_path / "bgm.mp3", start_us=0, source_in_us=0, duration_us=5_000_000, volume=0.22, fade_in_us=500_000, fade_out_us=500_000),)
 
-    args_ducked = audio_mix_args("ffmpeg", plan, tmp_path / "out.m4a", bgm=bgm, duck_bgm=True)
+    args_ducked = audio_mix_args("ffmpeg", plan, tmp_path / "out.m4a", audio_clips=bgm, duck_bgm=True)
     graph_ducked = args_ducked[args_ducked.index("-filter_complex") + 1]
     assert BGM_DUCK_SIDECHAIN_FILTER in graph_ducked
     assert BGM_DUCK_COMPRESSOR in graph_ducked
 
-    args_flat = audio_mix_args("ffmpeg", plan, tmp_path / "out.m4a", bgm=bgm, duck_bgm=False)
+    args_flat = audio_mix_args("ffmpeg", plan, tmp_path / "out.m4a", audio_clips=bgm, duck_bgm=False)
     graph_flat = args_flat[args_flat.index("-filter_complex") + 1]
     assert "sidechaincompress" not in graph_flat
 
@@ -205,7 +206,7 @@ async def test_drama_final_cut_gate_requires_bgm_unless_explicitly_bypassed(tmp_
             author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
             summary="initial",
             created_at="2026-12-13T00:00:00Z",
-            content=EditTimelineContent(clips=(EditClip(id="c1", unit_id="E1U1", source_volume=1.0, trim=ClipTrim(in_us=0, out_us=5_000_000, basis_version=1)),)),
+            content=EditTimelineContent(clips=(EditClip(id="c1", source={"kind": "shot", "unit_id": "E1U1"}, source_volume=1.0, trim=ClipTrim(in_us=0, out_us=5_000_000, basis_version=1)),)),
         ),
     )
     store.write(doc)

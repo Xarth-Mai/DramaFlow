@@ -26,9 +26,10 @@ from dramaflow.postproduction.character_intro import (
     introduced_characters_from_timelines,
     merge_speech_windows,
 )
+from lib.material.materials import find_bgm_material
 from lib.bgm.service import BgmError, BgmLibraryService
 from lib.edit_timeline.model import (
-    BgmClip,
+    AudioClip,
     ClipTrim,
     EditClip,
     EditTimelineContent,
@@ -61,7 +62,7 @@ from lib.final_cut.basis import (
     final_cut_basis,
 )
 from lib.final_cut.errors import FinalCutError
-from lib.final_cut.ffmpeg_render import BgmInput, audio_mix_args
+from lib.final_cut.ffmpeg_render import AudioInput, audio_mix_args
 from lib.final_cut.render_plan import OutputProfile, plan_render
 from lib.final_cut.subtitles import BurnedSubtitle, ass_document
 from lib.infra.content_digest import sha256_file
@@ -321,7 +322,7 @@ async def test_real_ffmpeg_audio_mix_preserves_bgm_tail_for_speech_window_and_si
     )
     plan = plan_render((clip,), profile)
     bgm = (
-        BgmInput(
+        AudioInput(
             path=bgm_file,
             start_us=0,
             source_in_us=0,
@@ -334,7 +335,7 @@ async def test_real_ffmpeg_audio_mix_preserves_bgm_tail_for_speech_window_and_si
 
     # A. Recorded speech-window ducking mode.
     out_win = tmp_path / "mix_window.m4a"
-    args_win = audio_mix_args(ff, plan, out_win, bgm=bgm, duck_bgm=True, speech_windows=((200_000, 1_800_000),))
+    args_win = audio_mix_args(ff, plan, out_win, audio_clips=bgm, duck_bgm=True, speech_windows=((200_000, 1_800_000),))
     subprocess.run(args_win, check=True, capture_output=True)
     assert out_win.is_file()
     # Verify tail (3.0s–4.5s, well after 2s foreground ended) still has live BGM audio and is not silent/truncated.
@@ -348,7 +349,7 @@ async def test_real_ffmpeg_audio_mix_preserves_bgm_tail_for_speech_window_and_si
 
     # B. Fallback sidechain mode (no recorded windows) — must NOT truncate BGM tail when foreground ends at 2s.
     out_sc = tmp_path / "mix_sidechain.m4a"
-    args_sc = audio_mix_args(ff, plan, out_sc, bgm=bgm, duck_bgm=True, speech_windows=())
+    args_sc = audio_mix_args(ff, plan, out_sc, audio_clips=bgm, duck_bgm=True, speech_windows=())
     subprocess.run(args_sc, check=True, capture_output=True)
     assert out_sc.is_file()
     tail_probe_sc = subprocess.run(
@@ -389,14 +390,14 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
             "E1U1": UnitMedia(video_version=1, video_duration_us=5_000_000, narration_duration_us=None),
             "E1U2": UnitMedia(video_version=1, video_duration_us=4_000_000, narration_duration_us=None),
         },
-        bgm={},
+        materials={},
         tts_narration=False,
     )
 
     content = EditTimelineContent(
         clips=(
-            EditClip(id="c1", unit_id="E1U1", source_volume=1.0, trim=ClipTrim(in_us=0, out_us=5_000_000, basis_version=1)),
-            EditClip(id="c2", unit_id="E1U2", source_volume=1.0, trim=ClipTrim(in_us=0, out_us=4_000_000, basis_version=1)),
+            EditClip(id="c1", source={"kind": "shot", "unit_id": "E1U1"}, source_volume=1.0, trim=ClipTrim(in_us=0, out_us=5_000_000, basis_version=1)),
+            EditClip(id="c2", source={"kind": "shot", "unit_id": "E1U2"}, source_volume=1.0, trim=ClipTrim(in_us=0, out_us=4_000_000, basis_version=1)),
         )
     )
 
@@ -404,7 +405,7 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
     applied = apply_operations(
         content,
         next_clip_number=3,
-        next_bgm_number=1,
+        next_audio_number=1,
         next_overlay_number=1,
         sources=sources,
         operations=[
@@ -432,7 +433,7 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
         name="ep1",
         created_at="2026-12-13T00:00:00Z",
         next_clip_number=applied.next_clip_number,
-        next_bgm_number=applied.next_bgm_number,
+        next_audio_number=applied.next_audio_number,
         next_overlay_number=applied.next_overlay_number,
         latest=TimelineRevision(
             number=1,
@@ -454,7 +455,7 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
     trimmed = apply_operations(
         applied.content,
         next_clip_number=applied.next_clip_number,
-        next_bgm_number=applied.next_bgm_number,
+        next_audio_number=applied.next_audio_number,
         next_overlay_number=applied.next_overlay_number,
         sources=sources,
         operations=[SetTrim(op="set_trim", clip="c1", trim=TrimSpec(source_in=0.0, source_out=0.5))],
@@ -479,7 +480,7 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
     updated = apply_operations(
         applied.content,
         next_clip_number=applied.next_clip_number,
-        next_bgm_number=applied.next_bgm_number,
+        next_audio_number=applied.next_audio_number,
         next_overlay_number=applied.next_overlay_number,
         sources=sources,
         operations=[SetOverlay(op="set_overlay", overlay="o1", position="lower_right", subtitle="重生厨神")],
@@ -490,7 +491,7 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
     deleted_clip = apply_operations(
         updated.content,
         next_clip_number=applied.next_clip_number,
-        next_bgm_number=applied.next_bgm_number,
+        next_audio_number=applied.next_audio_number,
         next_overlay_number=applied.next_overlay_number,
         sources=sources,
         operations=[DeleteClip(op="delete", clip="c1")],
@@ -514,7 +515,7 @@ def test_character_intro_overlays_edit_move_trim_ass_and_jianying_draft(tmp_path
     deleted_ov = apply_operations(
         updated.content,
         next_clip_number=applied.next_clip_number,
-        next_bgm_number=applied.next_bgm_number,
+        next_audio_number=applied.next_audio_number,
         next_overlay_number=applied.next_overlay_number,
         sources=sources,
         operations=[DeleteOverlay(op="delete_overlay", overlay="o1")],
@@ -623,15 +624,15 @@ async def test_delivery_gate_rejects_past_end_bgm_and_enforces_audit_even_with_a
         name="ep1",
         created_at="2026-12-13T00:00:00Z",
         next_clip_number=2,
-        next_bgm_number=2,
+        next_audio_number=2,
         latest=TimelineRevision(
             number=1,
             author=RevisionAuthor(kind="arcreel_agent", user_id="default"),
             summary="past end bgm",
             created_at="2026-12-13T00:00:00Z",
             content=EditTimelineContent(
-                clips=(EditClip(id="c1", unit_id="E1U1", source_volume=1.0, trim=ClipTrim(in_us=0, out_us=5_000_000, basis_version=1)),),
-                bgm=(BgmClip(id="b1", bgm_id=track.id, start_us=20_000_000, in_us=0, out_us=3_000_000),),
+                clips=(EditClip(id="c1", source={"kind": "shot", "unit_id": "E1U1"}, source_volume=1.0, trim=ClipTrim(in_us=0, out_us=5_000_000, basis_version=1)),),
+                audio_clips=(AudioClip(id="b1", material_id=find_bgm_material(pm.get_project_path("demo-adv-gate"), track.id).id, role="music", start_us=20_000_000, in_us=0, out_us=3_000_000),),
             ),
         ),
     )
@@ -730,7 +731,7 @@ def test_reference_project_preserves_segment_board_and_intro_history(tmp_path: P
                 "name": "ep1",
                 "created_at": created,
                 "next_clip_number": 2,
-                "next_bgm_number": 1,
+                "next_audio_number": 1,
                 "next_overlay_number": 2,
                 "revisions": [revision, {**revision, "number": 2, "parent": 1, "summary": "revised"}],
             }
@@ -751,10 +752,10 @@ def test_reference_project_preserves_segment_board_and_intro_history(tmp_path: P
         EpisodeSources(
             script=EpisodeScriptUnits(episode=1, kind="video_units", units=()),
             media={"E1U1": UnitMedia(video_version=1, video_duration_us=5_000_000, narration_duration_us=None)},
-            bgm={},
+            materials={},
             tts_narration=False,
         ),
-        next_bgm_number=1,
+        next_audio_number=1,
         next_overlay_number=2,
     )
     assert split.content.overlays[0].clip_id == "c2"

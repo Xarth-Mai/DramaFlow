@@ -14,7 +14,7 @@ Status: implemented
 
 ### 架构边界与目录职责
 
-- `upstream.lock`：固定已验证的上游仓库地址与完整 Commit SHA（`75bdd0c91f51b90033cf9b85dcf260b6277de2a4`）
+- `upstream.lock`：固定已验证的上游仓库地址与完整 Commit SHA（`36ab53c080e1481294b6f2b24610db80268dc92e`）
 - `dramaflow/`：独立 Python 增强包，承载全部可抽离业务逻辑，以 uv workspace 成员 `packages/dramaflow` 标准导入接入，禁用运行时 Monkey Patching
   - `dramaflow/providers/`：MiniMax Voice Design 后端注册辅助与 H3 Prism 策略参数
   - `dramaflow/director/` 管理发声预算和临时参考帧，导演判断见专业 Skills
@@ -99,3 +99,10 @@ Status: implemented
 - 历史样本 `research/fengtian-stall-script-plan.json` 两个多镜头单元通过渲染，复核两句对白、两位角色音频顺序和无对白段。音频路径为模拟数据，取帧用合成视频，版本与迁移检查采用隔离样本。覆盖字幕对齐缓存、音乐授权和 FFmpeg 混音，未跑真实历史媒体、生产数据库、线上认证、实际付费生成或完整成片验收
 - 原生 Studio 继承用户的引擎连接。首次由 Hermes 启动才按预设选择 Codex。切换前需核对原生登录、DeepSeek 和媒体模型配置，备份数据库与项目目录，处理旧路由，另行授权迁移。保留历史账单和调用标识，未触碰生产凭证
 - 本地镜像 `localhost/dramaflow-arcreel:agent-first-75bdd0c9-verified` 的 ID 为 `dc8c01d4e1fa918d5e1527cad07c9bd5b780f7f63e2020a56908793b4b718f49`。断网且无宿主挂载的临时容器通过预设和工具注册断言，Uvicorn 启动后 `/health` 返回 ok，Studio 首页返回 HTTP 200 并包含 HTML。Podman 的 OCI 格式忽略 Dockerfile 的 HEALTHCHECK，托管环境需单独核对探针。工作区未提交，构建标记 `75bdd0c9+df-5f3fa103-dirty` 不能唯一识别镜像
+
+### 2026-12-19 上游统一 Agent 和素材库
+
+- 固定上游 `36ab53c08`。Hermes 首次开工以调用者的原生 Agent 列表和默认项选择 Codex，通过 `agent_id` 交给会话服务。保留会话、管理令牌范围和暂停检查
+- 使用 `submit_generation`、`inspect_media` 与 `timestamps_seconds`，删除旧审片工具补丁。按单元提取参考帧仍通过 `extract_reference_frame`
+- 时间线 v3 使用素材 ID 和 `audio_clips`，保留人物介绍、历史 BGM 授权审计与字幕对齐。音乐应用闪避，其他音轨保留各自用途，混音起点按采样点计算
+- 干净装配后下游 31 项、原生 360 项、端点契约 59 项、编辑与准入专项 58 项通过。Studio 5 个测试文件 48 项通过。验证未启动实际模型生成

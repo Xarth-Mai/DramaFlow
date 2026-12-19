@@ -1,30 +1,18 @@
 diff --git a/agent_runtime_profile/.agents/skills/edit-video/SKILL.md b/agent_runtime_profile/.agents/skills/edit-video/SKILL.md
-index bac2ee5..0fd5cb7 100644
+index ce20969..eeae7b4 100644
 --- a/agent_runtime_profile/.agents/skills/edit-video/SKILL.md
 +++ b/agent_runtime_profile/.agents/skills/edit-video/SKILL.md
-@@ -77,9 +77,9 @@ description: 在剪辑时间线上审片挑版本、编排片段与转场、补
-
- ## 配 BGM
-
--BGM 音频文件由作者在 Web 端上传；摆放随本轮 `edit_timeline` 提交：
-+短剧可从共享音乐库登记授权曲目，也可复用已上传的项目音乐
-
--- 先用 `mcp__arcreel__get_timeline`（`view="bgm"`）列出项目 BGM；点名用指定首，未点名按情绪挑最贴合的一首并在总结说明；无合适 BGM 时请作者在 Web 上传。
-+- 用 get_timeline(view="bgm") 核对已有曲目，按剧情选曲或留白
- - 用 `insert_bgm` 按时间线绝对起点摆放；拼多段时下一段接上一段结束时间不重叠，拼接处淡出淡入设约 0.5 秒；超出末尾自动截断淡出。
-
- ## 时间线回滚、改名与删除
-@@ -93,3 +93,5 @@ BGM 音频文件由作者在 Web 端上传；摆放随本轮 `edit_timeline` 提
+@@ -90,3 +90,5 @@ description: 在剪辑时间线上审片挑版本、编排片段与转场、补
  - **成片与剪映草稿**：成片用 `mcp__arcreel__render_final_cut`，剪映草稿用 `mcp__arcreel__export_jianying_draft`；仅说「出片」时出成片，剪映草稿只在明确要求时导出。
  - **出片前核对**：以最近读取或提交的 `issues` 为准。有 blocking 问题先列出并暂停提交（`applies_to == "with_narration"` 仅挡带旁白版）；有 warning 问题告知后照常提交。时间线缺片时先用 `mcp__arcreel__estimate_generation` 核对缺口与估算金额，再经 `mcp__arcreel__submit_generation` 补齐。
  - **交付**：外部 MCP 宿主提交后按 `poll_after_seconds` 轮询 `mcp__arcreel__get_generation_batch` 至 `done: true`。确认终态成功且产物可用后再交付：成片给出下载链接与验收结果（音视频时长与时间线明显不一致时指出）；剪映草稿告知已生成、请在 Web 端下载并填写本机剪映草稿目录。失败或取消时如实报告状态与恢复方式。
 +
 +短剧按需参考 dramaflow-bgm-scoring 和 dramaflow-delivery-qc，核对首次登场介绍、剪辑切点、字幕和实际混音。审片版列明未完成事项，依项目要求判断正式交付
 diff --git a/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md b/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md
-index 263aef9..d2e5225 100644
+index da9e880..80145ef 100644
 --- a/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md
 +++ b/agent_runtime_profile/.agents/skills/generate-assets/SKILL.md
-@@ -57,3 +57,6 @@ description: 为角色、场景、道具、商品及角色造型生成、审阅
+@@ -49,3 +49,6 @@ description: 为角色、场景、道具、商品及角色造型生成、审阅
  - **场景**：构图与标志特征清晰，光线氛围贴合设定。
  - **道具**：主体清晰，材质与细节准确。
  - **商品**：品牌文字、配色、材质、比例与原图一致，不出现多余手部或模特。
@@ -50,7 +38,7 @@ index b082e22..6d50c33 100644
  - 镜号在本集内保持稳定，移动不改号、插入取下一个镜号。台词超长、引用缺失或原文摘录尚未关联仅作编辑期提示，按作者意图拆镜、调整时长或补全资产；版本冲突时重读最新脚本并重算操作，不盲目覆盖。
 +
 diff --git a/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md b/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md
-index 1c2d907..3d99488 100644
+index 292ca0c..6c1074c 100644
 --- a/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md
 +++ b/agent_runtime_profile/.agents/skills/generate-storyboard/SKILL.md
 @@ -14,7 +14,7 @@ description: 为镜头制作分镜图（单张或宫格联合图与切分落格
@@ -62,15 +50,8 @@ index 1c2d907..3d99488 100644
  - **只出分镜图 / 未配置视频模型**：未配置视频模型不影响分镜图与预演交付；若作者请求生成视频而当前未配置视频模型，说明需在设置中配置视频模型，不阻断其他分镜工作。
  
  ## 分镜图与尾帧
-@@ -49,3 +49,6 @@ description: 为镜头制作分镜图（单张或宫格联合图与切分落格
- - **预检与提交**：`mcp__arcreel__preview_video_generation` 返回逐镜去向、预计费用与跨档确认映射 `confirmed_request_durations`；参考生视频出现跨档时长变化时，向作者说明涉及镜头、编排时长、申请档位与费用，获确认后原样带回 `confirmed_request_durations` 调用 `mcp__arcreel__submit_video_generation`。视频生成不依赖旁白 TTS 配置。
- - **部分镜头受阻**：列出受阻镜头和原因。若还有可生成的镜头，说明这些镜头的预计费用，请作者选择先生成这部分，或修好受阻镜头后一起提交。点名强制重做仅在作者要求时用 `scope: "scene"` 或 `"selected"` 配合 `force: true`。
- - **中断批次续跑**：先调 `mcp__arcreel__get_generation_batch` 与 `mcp__arcreel__list_active_tasks` 核对状态。已有在途任务不自动 `force` 重做；仅将 `problem.action == "retry"` 的镜头以 `scope: "selected"`、`force: false` 补发；`retry_artifact_download` 必须走 `mcp__arcreel__retry_task_download` 接续取件；`wait_for_task` 继续等待；`fix_input` 先修正脚本。
-+
-+参考生视频按 [dramaflow-h3-production](../dramaflow-h3-production/SKILL.md) 选用临时参考图，旧项目保持原模式
-+剧情 H3 视频提交前按 [dramaflow-h3-production](../dramaflow-h3-production/SKILL.md) 核对英文提示词、原文对白、声音层次、参考附件与 7,000 字符预算
 diff --git a/agent_runtime_profile/AGENTS.drama.md b/agent_runtime_profile/AGENTS.drama.md
-index 2fdb6c8..872d4b0 100644
+index 5554bd3..a58dd71 100644
 --- a/agent_runtime_profile/AGENTS.drama.md
 +++ b/agent_runtime_profile/AGENTS.drama.md
 @@ -10,6 +10,8 @@
@@ -100,7 +81,7 @@ index 9ce9482..3a6ff9d 100644
    notifyEnqueued(res.deduped, i18n.t("dashboard:voice_sample_task_submitted_toast", { name }));
    return { taskIds: [res.task_id], deduped: res.deduped };
 diff --git a/frontend/src/api/generation.ts b/frontend/src/api/generation.ts
-index 86b9019..7a222b5 100644
+index accb262..db718dd 100644
 --- a/frontend/src/api/generation.ts
 +++ b/frontend/src/api/generation.ts
 @@ -71,13 +71,15 @@ export const generationApi = {
@@ -121,11 +102,81 @@ index 86b9019..7a222b5 100644
        }
      );
    },
+diff --git a/frontend/src/components/shared/model-config/GridStoryboardBar.tsx b/frontend/src/components/shared/model-config/GridStoryboardBar.tsx
+new file mode 100644
+index 0000000..45cc12b
+--- /dev/null
++++ b/frontend/src/components/shared/model-config/GridStoryboardBar.tsx
+@@ -0,0 +1,38 @@
++import { useId } from "react";
++import { LayoutGrid } from "lucide-react";
++import { useTranslation } from "react-i18next";
++import { cn } from "cn";
++import { Switch } from "@/components/ui/switch";
++
++export interface GridStoryboardBarProps {
++  checked: boolean;
++  onToggle: (next: boolean) => void;
++}
++
++export function GridStoryboardBar({ checked, onToggle }: GridStoryboardBarProps) {
++  const { t } = useTranslation("dashboard");
++  const reactId = useId();
++  const labelId = `${reactId}-grid-label`;
++  const descId = `${reactId}-grid-desc`;
++
++  return (
++    <div className="flex items-start gap-2.5 rounded-lg border border-border px-3.5 py-2.5">
++      <LayoutGrid aria-hidden className={cn("mt-0.5 size-4 shrink-0", checked ? "text-primary" : "text-muted-foreground")} />
++      <div className="min-w-0 flex-1">
++        <div id={labelId} className="text-sm font-medium text-foreground">
++          {t("segment_storyboard_label")}
++        </div>
++        <div id={descId} className="mt-0.5 text-xs text-muted-foreground">
++          {t("segment_storyboard_desc")}
++        </div>
++      </div>
++      <Switch
++        checked={checked}
++        onCheckedChange={onToggle}
++        aria-labelledby={labelId}
++        aria-describedby={descId}
++        className="mt-0.5"
++      />
++    </div>
++  );
++}
+diff --git a/frontend/src/components/studio/StudioLobby.test.tsx b/frontend/src/components/studio/StudioLobby.test.tsx
+index 391571c..feba82c 100644
+--- a/frontend/src/components/studio/StudioLobby.test.tsx
++++ b/frontend/src/components/studio/StudioLobby.test.tsx
+@@ -294,7 +294,7 @@ it("原文导入失败后重试沿用已建项目，成功后落到整本原文"
+   expect(within(dialog).getByRole("alert")).toHaveTextContent("项目已创建，但原文没有导入：请求过于频繁");
+
+   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "重试" })));
+-  expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content_mode: "narration", generation_mode: "storyboard" }));
++  expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content_mode: "drama", generation_mode: "reference_video" }));
+   expect(upload).toHaveBeenCalledTimes(2);
+   expect(upload.mock.calls[1]?.slice(0, 2)).toEqual(["book", "source"]);
+   expect(upload.mock.calls[1]?.[4]).toMatchObject({ sourceKind: "novel" });
+diff --git a/frontend/src/components/studio/agent/model/arcreel-tool-summaries.ts b/frontend/src/components/studio/agent/model/arcreel-tool-summaries.ts
+index 37f1738..73cc980 100644
+--- a/frontend/src/components/studio/agent/model/arcreel-tool-summaries.ts
++++ b/frontend/src/components/studio/agent/model/arcreel-tool-summaries.ts
+@@ -63,6 +63,8 @@ export const ARCREEL_TOOL_SUMMARIES: Record<string, Summarize> = {
+   restore_timeline_revision: (i, f) => f.revision(i.revision),
+   delete_timeline: () => "",
+   edit_timeline: (i, f) => f.text(i.summary),
++  browse_shared_bgm: (i, f) => f.join(f.text(i.category), f.text(i.query)),
++  register_shared_bgm: (i, f) => f.list(i.shared_ids),
+   render_final_cut: (i, f) => f.revision(i.revision),
+   export_jianying_draft: (i, f) => f.revision(i.revision),
+   patch_project: (i, f) => f.list(Object.keys(f.record(i.entries))) || f.projectFields(i),
 diff --git a/frontend/src/components/studio/assets/AssetDetailInspector.tsx b/frontend/src/components/studio/assets/AssetDetailInspector.tsx
-index 74f4ce4..21a7b11 100644
+index 72118d0..55e1c06 100644
 --- a/frontend/src/components/studio/assets/AssetDetailInspector.tsx
 +++ b/frontend/src/components/studio/assets/AssetDetailInspector.tsx
-@@ -101,6 +101,9 @@ export function AssetDetailInspector({
+@@ -107,6 +107,9 @@ export function AssetDetailInspector({
    const sellingPointsId = useId();
    const [viewingSheet, setViewingSheet] = useState(false);
    const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -135,7 +186,7 @@ index 74f4ce4..21a7b11 100644
    const voiceBinding = useProjectsStore(
      (s) => s.currentProjectData?.character_voice_binding ?? DEFAULT_CHARACTER_VOICE_BINDING,
    );
-@@ -359,7 +362,8 @@ export function AssetDetailInspector({
+@@ -379,7 +382,8 @@ export function AssetDetailInspector({
                voiceStyle={value.voiceStyle}
                onVoiceStyleChange={(next) => setField("voiceStyle", next)}
                referenceAudio={character.reference_audio}
@@ -366,19 +417,43 @@ index 52dd51a..df6b295 100644
              >
                {generating ? (
                  <Loader2 aria-hidden data-icon="inline-start" className="animate-spin" />
-diff --git a/frontend/src/components/studio/agent/model/arcreel-tool-summaries.ts b/frontend/src/components/studio/agent/model/arcreel-tool-summaries.ts
-index bfc069f..51d5fd3 100644
---- a/frontend/src/components/studio/agent/model/arcreel-tool-summaries.ts
-+++ b/frontend/src/components/studio/agent/model/arcreel-tool-summaries.ts
-@@ -70,6 +70,8 @@ export const ARCREEL_TOOL_SUMMARIES: Record<string, Summarize> = {
-   restore_timeline_revision: (i, f) => f.revision(i.revision),
-   delete_timeline: () => "",
-   edit_timeline: (i, f) => f.text(i.summary),
-+  browse_shared_bgm: (i, f) => f.join(f.text(i.category), f.text(i.query)),
-+  register_shared_bgm: (i, f) => f.list(i.shared_ids),
-   render_final_cut: (i, f) => f.revision(i.revision),
-   export_jianying_draft: (i, f) => f.revision(i.revision),
-   patch_project: (i, f) => f.list(Object.keys(f.record(i.entries))) || f.projectFields(i),
+diff --git a/frontend/src/components/studio/lobby/NewProjectDialog.tsx b/frontend/src/components/studio/lobby/NewProjectDialog.tsx
+index 38787d2..cdae741 100644
+--- a/frontend/src/components/studio/lobby/NewProjectDialog.tsx
++++ b/frontend/src/components/studio/lobby/NewProjectDialog.tsx
+@@ -93,12 +93,11 @@ export function NewProjectDialog({
+   const agentKnown = useConfigStatusStore((s) => s.initialized);
+
+   const [start, setStart] = useState<ProjectStart>("novel");
+-  const modeChosen = useRef(false);
+   const [basics, setBasics] = useState<CreationBasicsValue>({
+     title: "",
+-    contentMode: "narration",
++    contentMode: "drama",
+     aspectRatio: "9:16",
+-    generationRoute: "storyboard",
++    generationRoute: "reference_video",
+   });
+   const [sources, setSources] = useState<Record<SourceKind, SourceDraft>>({
+     novel: EMPTY_SOURCE, screenplay: EMPTY_SOURCE,
+@@ -386,9 +385,6 @@ export function NewProjectDialog({
+                         disabled={locked && !selected}
+                         onChange={() => {
+                           setStart(value);
+-                          if (!modeChosen.current) {
+-                            setBasics(prev => ({ ...prev, contentMode: value === "novel" ? "narration" : "drama" }));
+-                          }
+                           setFailure(null);
+                         }}
+                         className="sr-only"
+@@ -439,7 +435,6 @@ export function NewProjectDialog({
+                     <CreationBasics
+                       value={basics}
+                       onChange={(next) => {
+-                        if (next.contentMode !== basics.contentMode) modeChosen.current = true;
+                         setBasics(next);
+                       }}
+                       titleRef={titleRef}
 diff --git a/frontend/src/components/studio/settings/ProjectBasicsCard.tsx b/frontend/src/components/studio/settings/ProjectBasicsCard.tsx
 index 9ed103f..ce82164 100644
 --- a/frontend/src/components/studio/settings/ProjectBasicsCard.tsx
@@ -475,6 +550,23 @@ index 0425b0c..7e9c69a 100644
        <SettingsBlock title={t("project_narration_delivery_title")}>
          <NarrationDeliveryFields
            defaults={narrationDefaults}
+diff --git a/frontend/src/components/studio/settings/StylePicker.tsx b/frontend/src/components/studio/settings/StylePicker.tsx
+index e9fce35..2a82530 100644
+--- a/frontend/src/components/studio/settings/StylePicker.tsx
++++ b/frontend/src/components/studio/settings/StylePicker.tsx
+@@ -130,10 +130,12 @@ export function StylePicker({ mode, value, onChange }: { mode: "template" | "ima
+   if (mode === "template") return (
+     <Tabs value={activeTab} onValueChange={(tab: StyleCategory) => setActiveTab(tab)}>
+       <TabsList>
++        <TabsTrigger value="dramaflow">{t("templates:category.dramaflow")}</TabsTrigger>
+         <TabsTrigger value="live">{t("templates:category.live")}</TabsTrigger>
+         <TabsTrigger value="anim">{t("templates:category.anim")}</TabsTrigger>
+       </TabsList>
+
++      <TabsContent value="dramaflow" className="mt-2">{templateGrid("dramaflow")}</TabsContent>
+       <TabsContent value="live" className="mt-2">{templateGrid("live")}</TabsContent>
+       <TabsContent value="anim" className="mt-2">{templateGrid("anim")}</TabsContent>
+     </Tabs>
 diff --git a/frontend/src/components/studio/settings/model/project-settings-form.ts b/frontend/src/components/studio/settings/model/project-settings-form.ts
 index 892a2b8..077fe0a 100644
 --- a/frontend/src/components/studio/settings/model/project-settings-form.ts
@@ -536,11 +628,40 @@ index 892a2b8..077fe0a 100644
      audio_backend: narration.audioBackend || null,
      narration_voice: narration.narrationVoice.trim() || null,
      narration_speed: narration.narrationSpeed,
-diff --git a/frontend/src/components/pages/settings/MediaModelSection.tsx b/frontend/src/components/pages/settings/MediaModelSection.tsx
-index f0b8b35..ae3329d 100644
---- a/frontend/src/components/pages/settings/MediaModelSection.tsx
-+++ b/frontend/src/components/pages/settings/MediaModelSection.tsx
-@@ -62,6 +62,7 @@ const MEDIA_MODEL_KEYS = [
+diff --git a/frontend/src/components/studio/settings/useProjectSettingsEditor.tsx b/frontend/src/components/studio/settings/useProjectSettingsEditor.tsx
+index d42c8b2..056fb2b 100644
+--- a/frontend/src/components/studio/settings/useProjectSettingsEditor.tsx
++++ b/frontend/src/components/studio/settings/useProjectSettingsEditor.tsx
+@@ -54,6 +54,7 @@ export interface ProjectSettingsContext {
+     imageBackends: string[];
+     textBackends: string[];
+     audioBackends: string[];
++    voiceDesignBackends: string[];
+     providerNames?: Record<string, string>;
+     modelNames?: Record<string, string>;
+   };
+@@ -95,6 +96,7 @@ export async function loadProjectSettingsContext(signal: AbortSignal): Promise<P
+       imageBackends: configRes.options?.image_backends ?? [],
+       textBackends: configRes.options?.text_backends ?? [],
+       audioBackends: configRes.options?.audio_backends ?? [],
++      voiceDesignBackends: configRes.options?.voice_design_backends ?? [],
+       providerNames: configRes.options?.provider_names,
+       modelNames: configRes.options?.model_names,
+     },
+@@ -373,6 +375,8 @@ export function useProjectSettingsEditor({
+             generationRoute={facts.generationRoute}
+             narrationDefaults={context.narrationDefaults}
+             audioBackends={context.options.audioBackends}
++            voiceDesignBackends={context.options.voiceDesignBackends}
++            nativeDramaAudio={facts.contentMode === "drama" && facts.generationRoute === "reference_video"}
+             providerNames={providerNames}
+             modelNames={modelNames}
+             lifecycle={candidates?.lifecycle}
+diff --git a/frontend/src/components/studio/system-settings/MediaModelSection.tsx b/frontend/src/components/studio/system-settings/MediaModelSection.tsx
+index 17a439c..5e41722 100644
+--- a/frontend/src/components/studio/system-settings/MediaModelSection.tsx
++++ b/frontend/src/components/studio/system-settings/MediaModelSection.tsx
+@@ -64,6 +64,7 @@ const MEDIA_MODEL_KEYS = [
    "text_reasoning_effort_simple",
    "text_reasoning_effort_complex",
    "default_audio_backend",
@@ -548,7 +669,7 @@ index f0b8b35..ae3329d 100644
    "narration_voice",
    "narration_speed",
    "video_generate_audio",
-@@ -546,6 +547,19 @@ export function MediaModelSection() {
+@@ -552,6 +553,19 @@ export function MediaModelSection() {
          {recommendationNotice("text")}
        </ChannelCard>
  
@@ -568,67 +689,6 @@ index f0b8b35..ae3329d 100644
        <ChannelCard title={t("default_models_channel_audio")} description={t("global_tts_inheritance_hint")}>
          {audioBackends.length > 0 ? (
            <div className="flex flex-col gap-3">
-diff --git a/frontend/src/components/shared/model-config/GridStoryboardBar.tsx b/frontend/src/components/shared/model-config/GridStoryboardBar.tsx
-new file mode 100644
-index 0000000..45cc12b
---- /dev/null
-+++ b/frontend/src/components/shared/model-config/GridStoryboardBar.tsx
-@@ -0,0 +1,38 @@
-+import { useId } from "react";
-+import { LayoutGrid } from "lucide-react";
-+import { useTranslation } from "react-i18next";
-+import { cn } from "cn";
-+import { Switch } from "@/components/ui/switch";
-+
-+export interface GridStoryboardBarProps {
-+  checked: boolean;
-+  onToggle: (next: boolean) => void;
-+}
-+
-+export function GridStoryboardBar({ checked, onToggle }: GridStoryboardBarProps) {
-+  const { t } = useTranslation("dashboard");
-+  const reactId = useId();
-+  const labelId = `${reactId}-grid-label`;
-+  const descId = `${reactId}-grid-desc`;
-+
-+  return (
-+    <div className="flex items-start gap-2.5 rounded-lg border border-border px-3.5 py-2.5">
-+      <LayoutGrid aria-hidden className={cn("mt-0.5 size-4 shrink-0", checked ? "text-primary" : "text-muted-foreground")} />
-+      <div className="min-w-0 flex-1">
-+        <div id={labelId} className="text-sm font-medium text-foreground">
-+          {t("segment_storyboard_label")}
-+        </div>
-+        <div id={descId} className="mt-0.5 text-xs text-muted-foreground">
-+          {t("segment_storyboard_desc")}
-+        </div>
-+      </div>
-+      <Switch
-+        checked={checked}
-+        onCheckedChange={onToggle}
-+        aria-labelledby={labelId}
-+        aria-describedby={descId}
-+        className="mt-0.5"
-+      />
-+    </div>
-+  );
-+}
-diff --git a/frontend/src/components/studio/settings/StylePicker.tsx b/frontend/src/components/studio/settings/StylePicker.tsx
-index 5ee0372..7726722 100644
---- a/frontend/src/components/studio/settings/StylePicker.tsx
-+++ b/frontend/src/components/studio/settings/StylePicker.tsx
-@@ -126,10 +126,12 @@ export function StylePicker({ mode, value, onChange }: { mode: "template" | "ima
-   if (mode === "template") return (
-     <Tabs value={activeTab} onValueChange={(tab: StyleCategory) => setActiveTab(tab)}>
-       <TabsList>
-+        <TabsTrigger value="dramaflow">{t("templates:category.dramaflow")}</TabsTrigger>
-         <TabsTrigger value="live">{t("templates:category.live")}</TabsTrigger>
-         <TabsTrigger value="anim">{t("templates:category.anim")}</TabsTrigger>
-       </TabsList>
- 
-+      <TabsContent value="dramaflow" className="mt-2">{templateGrid("dramaflow")}</TabsContent>
-       <TabsContent value="live" className="mt-2">{templateGrid("live")}</TabsContent>
-       <TabsContent value="anim" className="mt-2">{templateGrid("anim")}</TabsContent>
-     </Tabs>
 diff --git a/frontend/src/data/style-templates.ts b/frontend/src/data/style-templates.ts
 index b0eea40..66722e8 100644
 --- a/frontend/src/data/style-templates.ts
@@ -648,10 +708,10 @@ index b0eea40..66722e8 100644
    { id: "live_zhang_yimou",       category: "live", thumbnail: "/style-thumbnails/cards/live_zhang_yimou.webp" },
    { id: "live_ancient_xianxia",   category: "live", thumbnail: "/style-thumbnails/cards/live_ancient_xianxia.webp" },
 diff --git a/frontend/src/i18n/en/dashboard.ts b/frontend/src/i18n/en/dashboard.ts
-index 250f931..f78e62c 100644
+index ab6dc8a..ff1eed8 100644
 --- a/frontend/src/i18n/en/dashboard.ts
 +++ b/frontend/src/i18n/en/dashboard.ts
-@@ -4166,4 +4166,15 @@ export default {
+@@ -4277,4 +4277,15 @@ export default {
    agent_cli_explicit_path_hint: "Must be an absolute path to an existing executable file.",
    agent_cli_clear_path: "Clear Override",
    agent_cli_path_saved: "CLI path setting saved.",
@@ -668,7 +728,7 @@ index 250f931..f78e62c 100644
 +  'tool_name_register_shared_bgm': 'Register shared BGM to project',
  };
 diff --git a/frontend/src/i18n/en/templates.ts b/frontend/src/i18n/en/templates.ts
-index 2a32c83..ff2f0c6 100644
+index ec95026..4c6d4c3 100644
 --- a/frontend/src/i18n/en/templates.ts
 +++ b/frontend/src/i18n/en/templates.ts
 @@ -1,10 +1,12 @@
@@ -693,10 +753,10 @@ index 2a32c83..ff2f0c6 100644
      live_zhang_yimou: "Bold colors · Ritual",
      live_ancient_xianxia: "Linjiangxian · Soft filter",
 diff --git a/frontend/src/i18n/ru/dashboard.ts b/frontend/src/i18n/ru/dashboard.ts
-index dc9ac3d..a1d793b 100644
+index 7da7f48..3ae7c0e 100644
 --- a/frontend/src/i18n/ru/dashboard.ts
 +++ b/frontend/src/i18n/ru/dashboard.ts
-@@ -4242,4 +4242,15 @@ export default {
+@@ -4349,4 +4349,15 @@ export default {
    agent_cli_explicit_path_hint: "Должен указывать на существующий файл по абсолютному пути.",
    agent_cli_clear_path: "Сбросить путь",
    agent_cli_path_saved: "Путь CLI сохранён.",
@@ -713,7 +773,7 @@ index dc9ac3d..a1d793b 100644
 +  'tool_name_register_shared_bgm': 'Зарегистрировать общий BGM в проекте',
  } satisfies Record<keyof typeof enDashboard, string> & Record<string, string>;
 diff --git a/frontend/src/i18n/ru/templates.ts b/frontend/src/i18n/ru/templates.ts
-index 86005d0..ee6da58 100644
+index 5859ba0..5d3c58c 100644
 --- a/frontend/src/i18n/ru/templates.ts
 +++ b/frontend/src/i18n/ru/templates.ts
 @@ -4,10 +4,12 @@ import type { DeepStringify } from '../types';
@@ -738,10 +798,10 @@ index 86005d0..ee6da58 100644
      live_zhang_yimou: "Насыщенные цвета · ритуальность",
      live_ancient_xianxia: "Линьцзянсянь · мягкий фильтр",
 diff --git a/frontend/src/i18n/vi/dashboard.ts b/frontend/src/i18n/vi/dashboard.ts
-index 63ccc5d..b148b91 100644
+index 59aa068..a5908bd 100644
 --- a/frontend/src/i18n/vi/dashboard.ts
 +++ b/frontend/src/i18n/vi/dashboard.ts
-@@ -4168,4 +4168,15 @@ export default {
+@@ -4279,4 +4279,15 @@ export default {
    agent_cli_explicit_path_hint: "Phải là đường dẫn tuyệt đối đến tệp thực thi hiện có.",
    agent_cli_clear_path: "Xóa ghi đè",
    agent_cli_path_saved: "Đã lưu đường dẫn CLI.",
@@ -758,7 +818,7 @@ index 63ccc5d..b148b91 100644
 +  'tool_name_register_shared_bgm': 'Đăng ký BGM dùng chung vào dự án',
  } satisfies Record<keyof typeof enDashboard, string>;
 diff --git a/frontend/src/i18n/vi/templates.ts b/frontend/src/i18n/vi/templates.ts
-index 1eb0ba3..1143f50 100644
+index 284dd2d..1132b04 100644
 --- a/frontend/src/i18n/vi/templates.ts
 +++ b/frontend/src/i18n/vi/templates.ts
 @@ -4,10 +4,12 @@ import type { DeepStringify } from "@/i18n/types";
@@ -783,10 +843,10 @@ index 1eb0ba3..1143f50 100644
      live_zhang_yimou: "Màu sắc đậm · Nghi lễ",
      live_ancient_xianxia: "Lâm Giang Tiên · Filter dịu",
 diff --git a/frontend/src/i18n/zh/dashboard.ts b/frontend/src/i18n/zh/dashboard.ts
-index cbe95a8..9b9e4d7 100644
+index e1f0604..9cb8380 100644
 --- a/frontend/src/i18n/zh/dashboard.ts
 +++ b/frontend/src/i18n/zh/dashboard.ts
-@@ -4166,4 +4166,15 @@ export default {
+@@ -4277,4 +4277,15 @@ export default {
    agent_cli_explicit_path_hint: "必须指向本机已存在的绝对可执行文件路径。",
    agent_cli_clear_path: "清除覆盖",
    agent_cli_path_saved: "CLI 路径配置已保存。",
@@ -803,7 +863,7 @@ index cbe95a8..9b9e4d7 100644
 +  'tool_name_register_shared_bgm': '登记共享 BGM 到项目',
  } satisfies Record<keyof typeof enDashboard, string>;
 diff --git a/frontend/src/i18n/zh/templates.ts b/frontend/src/i18n/zh/templates.ts
-index 5e1579e..525c158 100644
+index 9ff6804..5b2d8e3 100644
 --- a/frontend/src/i18n/zh/templates.ts
 +++ b/frontend/src/i18n/zh/templates.ts
 @@ -4,10 +4,12 @@ import type { DeepStringify } from "@/i18n/types";
@@ -828,10 +888,10 @@ index 5e1579e..525c158 100644
      live_zhang_yimou: "极致用色 · 仪式感",
      live_ancient_xianxia: "临江仙 · 美白滤镜",
 diff --git a/frontend/src/types/project.ts b/frontend/src/types/project.ts
-index bd8f70b..98d95f7 100644
+index 913dcef..439f63d 100644
 --- a/frontend/src/types/project.ts
 +++ b/frontend/src/types/project.ts
-@@ -192,6 +192,7 @@ export interface ProjectData {
+@@ -198,6 +198,7 @@ export interface ProjectData {
    character_voice_binding?: CharacterVoiceBinding;
    narration_delivery?: NarrationDelivery;
    audio_backend?: string | null;
@@ -972,82 +1032,3 @@ index 34523d6..55a66da 100644
  
  
  def list_template_ids() -> list[str]:
-diff --git a/frontend/src/components/studio/settings/useProjectSettingsEditor.tsx b/frontend/src/components/studio/settings/useProjectSettingsEditor.tsx
-index d42c8b2..056fb2b 100644
---- a/frontend/src/components/studio/settings/useProjectSettingsEditor.tsx
-+++ b/frontend/src/components/studio/settings/useProjectSettingsEditor.tsx
-@@ -54,6 +54,7 @@ export interface ProjectSettingsContext {
-     imageBackends: string[];
-     textBackends: string[];
-     audioBackends: string[];
-+    voiceDesignBackends: string[];
-     providerNames?: Record<string, string>;
-     modelNames?: Record<string, string>;
-   };
-@@ -95,6 +96,7 @@ export async function loadProjectSettingsContext(signal: AbortSignal): Promise<P
-       imageBackends: configRes.options?.image_backends ?? [],
-       textBackends: configRes.options?.text_backends ?? [],
-       audioBackends: configRes.options?.audio_backends ?? [],
-+      voiceDesignBackends: configRes.options?.voice_design_backends ?? [],
-       providerNames: configRes.options?.provider_names,
-       modelNames: configRes.options?.model_names,
-     },
-@@ -373,6 +375,8 @@ export function useProjectSettingsEditor({
-             generationRoute={facts.generationRoute}
-             narrationDefaults={context.narrationDefaults}
-             audioBackends={context.options.audioBackends}
-+            voiceDesignBackends={context.options.voiceDesignBackends}
-+            nativeDramaAudio={facts.contentMode === "drama" && facts.generationRoute === "reference_video"}
-             providerNames={providerNames}
-             modelNames={modelNames}
-             lifecycle={candidates?.lifecycle}
-diff --git a/frontend/src/components/studio/lobby/NewProjectDialog.tsx b/frontend/src/components/studio/lobby/NewProjectDialog.tsx
-index 38787d2..cdae741 100644
---- a/frontend/src/components/studio/lobby/NewProjectDialog.tsx
-+++ b/frontend/src/components/studio/lobby/NewProjectDialog.tsx
-@@ -93,12 +93,11 @@ export function NewProjectDialog({
-   const agentKnown = useConfigStatusStore((s) => s.initialized);
-
-   const [start, setStart] = useState<ProjectStart>("novel");
--  const modeChosen = useRef(false);
-   const [basics, setBasics] = useState<CreationBasicsValue>({
-     title: "",
--    contentMode: "narration",
-+    contentMode: "drama",
-     aspectRatio: "9:16",
--    generationRoute: "storyboard",
-+    generationRoute: "reference_video",
-   });
-   const [sources, setSources] = useState<Record<SourceKind, SourceDraft>>({
-     novel: EMPTY_SOURCE, screenplay: EMPTY_SOURCE,
-@@ -386,9 +385,6 @@ export function NewProjectDialog({
-                         disabled={locked && !selected}
-                         onChange={() => {
-                           setStart(value);
--                          if (!modeChosen.current) {
--                            setBasics(prev => ({ ...prev, contentMode: value === "novel" ? "narration" : "drama" }));
--                          }
-                           setFailure(null);
-                         }}
-                         className="sr-only"
-@@ -439,7 +435,6 @@ export function NewProjectDialog({
-                     <CreationBasics
-                       value={basics}
-                       onChange={(next) => {
--                        if (next.contentMode !== basics.contentMode) modeChosen.current = true;
-                         setBasics(next);
-                       }}
-                       titleRef={titleRef}
-diff --git a/frontend/src/components/studio/StudioLobby.test.tsx b/frontend/src/components/studio/StudioLobby.test.tsx
-index 391571c..feba82c 100644
---- a/frontend/src/components/studio/StudioLobby.test.tsx
-+++ b/frontend/src/components/studio/StudioLobby.test.tsx
-@@ -294,7 +294,7 @@ it("原文导入失败后重试沿用已建项目，成功后落到整本原文"
-   expect(within(dialog).getByRole("alert")).toHaveTextContent("项目已创建，但原文没有导入：请求过于频繁");
-
-   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "重试" })));
--  expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content_mode: "narration", generation_mode: "storyboard" }));
-+  expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content_mode: "drama", generation_mode: "reference_video" }));
-   expect(upload).toHaveBeenCalledTimes(2);
-   expect(upload.mock.calls[1]?.slice(0, 2)).toEqual(["book", "source"]);
-   expect(upload.mock.calls[1]?.[4]).toMatchObject({ sourceKind: "novel" });

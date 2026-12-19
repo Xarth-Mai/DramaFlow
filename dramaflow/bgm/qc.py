@@ -8,7 +8,8 @@ from typing import Any, Literal
 
 from dramaflow.bgm.shared_catalog import load_shared_bgm_catalog, validate_shared_bgm_track
 from lib.bgm.library import read_bgm_library
-from lib.edit_timeline.bgm import bgm_clip_length_us
+from lib.edit_timeline.audio import audio_clip_length_us
+from lib.material.materials import read_index
 from lib.edit_timeline.model import EditTimelineContent
 from lib.infra.content_digest import sha256_file
 from lib.infra.ffmpeg import local_file_input
@@ -57,21 +58,25 @@ def audit_timeline_bgm(
     library = read_bgm_library(project)
     catalog = load_shared_bgm_catalog(catalog_root)
 
-    ordered = sorted(content.bgm, key=lambda c: (c.start_us, c.id))
+    bindings = {m.id: (m.source_detail or {}).get("bgm_id") for m in read_index(project_dir) if m.source_kind == "legacy_bgm"}
+    ordered = sorted(content.audio_clips, key=lambda c: (c.start_us, c.id))
     prev_end = -1
     prev_id: str | None = None
 
     for clip in ordered:
-        track = library.get(clip.bgm_id)
+        bgm_id = bindings.get(clip.material_id) or clip.legacy_bgm_id
+        if not bgm_id:
+            continue
+        track = library.get(bgm_id)
         track_path = (project_dir / track.file) if track is not None else None
         if track is None or track_path is None or not track_path.is_file():
             findings.append(
                 BgmQcFinding(
                     severity="error",
                     code="bgm_missing",
-                    message=f"BGM 片段 {clip.id} 引用的素材 {clip.bgm_id} 不存在或文件缺失",
+                    message=f"BGM 片段 {clip.id} 引用的素材 {bgm_id} 不存在或文件缺失",
                     clip_id=clip.id,
-                    bgm_id=clip.bgm_id,
+                    bgm_id=bgm_id,
                 )
             )
         else:
@@ -82,7 +87,7 @@ def audit_timeline_bgm(
                         code="bgm_source_out_of_range",
                         message=f"BGM 片段 {clip.id} 截取终点 {clip.out_us / 1e6:.2f}s 超出素材时长 {track.duration:.2f}s",
                         clip_id=clip.id,
-                        bgm_id=clip.bgm_id,
+                        bgm_id=bgm_id,
                     )
                 )
             actual_digest = sha256_file(track_path)
@@ -93,7 +98,7 @@ def audit_timeline_bgm(
                         code="bgm_digest_mismatch",
                         message=f"BGM 片段 {clip.id} 对应的音频文件指纹与登记记录不一致",
                         clip_id=clip.id,
-                        bgm_id=clip.bgm_id,
+                        bgm_id=bgm_id,
                     )
                 )
             if track.shared_id:
@@ -105,7 +110,7 @@ def audit_timeline_bgm(
                             code="bgm_shared_metadata_missing",
                             message=f"共享 BGM {track.shared_id} 在当前曲库档案中不存在，无法确认商用/分发授权",
                             clip_id=clip.id,
-                            bgm_id=clip.bgm_id,
+                            bgm_id=bgm_id,
                         )
                     )
                 else:
@@ -116,7 +121,7 @@ def audit_timeline_bgm(
                                 code="bgm_shared_digest_mismatch",
                                 message=f"共享 BGM {shared.id} 档案指纹与项目登记音频不一致",
                                 clip_id=clip.id,
-                                bgm_id=clip.bgm_id,
+                                bgm_id=bgm_id,
                             )
                         )
                     meta_errors = validate_shared_bgm_track(shared)
@@ -127,7 +132,7 @@ def audit_timeline_bgm(
                                 code="bgm_shared_metadata_invalid",
                                 message=f"共享 BGM {shared.id} 档案存在无效区间或指纹：{'; '.join(meta_errors)}",
                                 clip_id=clip.id,
-                                bgm_id=clip.bgm_id,
+                                bgm_id=bgm_id,
                             )
                         )
                     if not shared.source.commercial_allowed:
@@ -137,7 +142,7 @@ def audit_timeline_bgm(
                                 code="bgm_license_not_commercial",
                                 message=f"共享 BGM {shared.id} 未确认商业授权",
                                 clip_id=clip.id,
-                                bgm_id=clip.bgm_id,
+                                bgm_id=bgm_id,
                             )
                         )
                     if require_jianying_license and not shared.source.jianying_draft_allowed:
@@ -147,7 +152,7 @@ def audit_timeline_bgm(
                                 code="bgm_license_no_jianying_redistribution",
                                 message=f"共享 BGM {shared.id} 授权不允许在剪映草稿中分发原始音频文件",
                                 clip_id=clip.id,
-                                bgm_id=clip.bgm_id,
+                                bgm_id=bgm_id,
                             )
                         )
 
@@ -158,11 +163,11 @@ def audit_timeline_bgm(
                     code="bgm_past_timeline_end",
                     message=f"BGM 片段 {clip.id} 起点 {clip.start_us / 1e6:.2f}s 超出时间线末尾 {duration_us / 1e6:.2f}s",
                     clip_id=clip.id,
-                    bgm_id=clip.bgm_id,
+                    bgm_id=bgm_id,
                 )
             )
 
-        clip_end = clip.start_us + bgm_clip_length_us(clip)
+        clip_end = clip.start_us + audio_clip_length_us(clip)
         if prev_id is not None and clip.start_us < prev_end:
             findings.append(
                 BgmQcFinding(
@@ -170,7 +175,7 @@ def audit_timeline_bgm(
                     code="bgm_overlap",
                     message=f"BGM 片段 {clip.id} 与 {prev_id} 在 {clip.start_us / 1e6:.2f}s 处重叠",
                     clip_id=clip.id,
-                    bgm_id=clip.bgm_id,
+                    bgm_id=bgm_id,
                 )
             )
         prev_end = max(prev_end, clip_end)
@@ -326,7 +331,7 @@ async def check_drama_final_cut_requirements(
             duration_us = 0
 
     # Always audit placed BGM clips for integrity & licensing regardless of allow_no_bgm.
-    if target.content.bgm:
+    if target.content.audio_clips:
         bgm_findings = await asyncio.to_thread(
             audit_timeline_bgm,
             project_dir,
@@ -350,8 +355,8 @@ async def check_drama_final_cut_requirements(
         catalog = await asyncio.to_thread(load_shared_bgm_catalog, catalog_root)
         effective_bgm = [
             clip
-            for clip in target.content.bgm
-            if bgm_clip_length_us(clip) > 0 and (duration_us <= 0 or clip.start_us < duration_us)
+            for clip in target.content.audio_clips
+            if clip.role == "music" and audio_clip_length_us(clip) > 0 and (duration_us <= 0 or clip.start_us < duration_us)
         ]
         if not effective_bgm and catalog.tracks:
             raise FinalCutError(
